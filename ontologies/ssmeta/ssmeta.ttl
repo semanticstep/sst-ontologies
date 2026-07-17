@@ -31,6 +31,8 @@ ssmeta:AbstractClass
 ssmeta:DummyStepIrClass
     rdf:type owl:Class .
 
+# The fact that an individual belongs to a connotational call is not stored explicitly stored in data.
+# Instead this needs to be computed at runtime from certain conditions. 
 ssmeta:ConnotationalClass
     rdf:type owl:Class .
 

@@ -922,6 +922,34 @@ sso:Aspect
 	rdf:type owl:Class , ssmeta:MainClass ;
 	rdfs:subClassOf lci:ArrangedIndividual .
 
+# ENTITY property_definition;
+#           name : label;                            => rdfs:label
+#           description : OPTIONAL text;             => rdfs:comment
+#           definition : characterized_definition;   => lci:arrangedPartOf
+# DERIVE
+#           id : identifier := get_id_value(SELF);
+# WHERE
+#           WR1: SIZEOF(USEDIN(SELF, 'BASIC_ATTRIBUTE_SCHEMA.' + 'ID_ATTRIBUTE.IDENTIFIED_ITEM')) <= 1;
+# END_ENTITY; 
+sso:PropertyDefinition
+	ssmeta:stepImEntityMap "property_definition" ;
+	rdf:type owl:Class , ssmeta:MainClass ;
+	ssmeta:stepImMapAttributeOrder ( rdfs:label rdfs:comment lci:arrangedPartOf ) . 
+
+# ENTITY product_definition_shape
+#           SUBTYPE OF (property_definition);
+# UNIQUE
+#           UR1 : definition;
+# WHERE
+#           WR1: SIZEOF(['PRODUCT_PROPERTY_DEFINITION_SCHEMA.CHARACTERIZED_PRODUCT_DEFINITION', 'PRODUCT_PROPERTY_DEFINITION_SCHEMA.CHARACTERIZED_OBJECT'] * TYPEOF(SELF\property_definition.definition)) > 0;
+# END_ENTITY;
+# INSTANCES OF THIS ARE TO BE REMOVED IN LATER PASS
+sso:ProductDefinitionShape
+	ssmeta:stepImEntityMap "product_definition_shape" ;
+	rdf:type owl:Class , ssmeta:DummyStepIrClass ;
+	rdfs:subClassOf sso:PropertyDefinition ;
+	ssmeta:stepImMapAttributeOrder (  ) . 
+
 # ENTITY ShapeElement
 # 	SUPERTYPE OF (ONEOF(CoatingLayer, OccurrenceShapeElement, PartShapeElement, ShapeFeatureDefinitionElement));
 # 	Id : OPTIONAL IdentifierSelect; => sso:id
@@ -932,15 +960,35 @@ sso:Aspect
 # 	ProductDefinitional : OPTIONAL BOOLEAN;
 # 	RepresentedGeometry : OPTIONAL ShapeElementRepresentedGeometrySelect; => sso:representedGeometry
 # END_ENTITY;
+# ENTITY shape_aspect
+#           SUPERTYPE OF ((ONEOF (shape_aspect_occurrence, component_path_shape_aspect) ANDOR constituent_shape_aspect));
+#           name : label;                           => rdfs:label
+#           description : OPTIONAL text;            => rdfs:comment
+#           of_shape : product_definition_shape;    => lci:arrangedPartOf
+#           product_definitional : LOGICAL;         => sso:productDefinitional
+# DERIVE
+#           id : identifier := get_id_value(SELF);
+# UNIQUE
+#           UR1 : id, of_shape;
+# WHERE
+#           WR1: SIZEOF(USEDIN(SELF, 'BASIC_ATTRIBUTE_SCHEMA.' + 'ID_ATTRIBUTE.IDENTIFIED_ITEM')) <= 1;
+# END_ENTITY; 
 sso:ShapeElement
+	ssmeta:stepImEntityMap "shape_aspect" ;
 	ssmeta:stepDmMap "ShapeElement" ;
 	rdf:type owl:Class , ssmeta:MainClass ;
-	rdfs:subClassOf sso:Aspect .
+	rdfs:subClassOf sso:Aspect ;
+	ssmeta:stepImMapAttributeOrder ( rdfs:label rdfs:comment lci:arrangedPartOf sso:productDefinitional) . 
+sso:productDefinitional
+	ssmeta:stepImAttributeMap "product_definitional" ;
+	a owl:DatatypeProperty , owl:FunctionalProperty ;
+	rdfs:domain sso:ShapeElement ;
+	rdfs:range xsd:boolean .
 
 sso:representedGeometry
 	ssmeta:stepDmMap "RepresentedGeometry" ;
 	a owl:ObjectProperty ;
-	rdfs:subPropertyOf rep:itemIdentifiedRepresentationUsage ;
+	rdfs:subPropertyOf sso:itemIdentifiedRepresentationUsage ;
 	rdfs:domain  sso:ShapeElement .
 
 # ENTITY PartShapeElement
@@ -1379,11 +1427,26 @@ sso:ShapeFeatureDefinitionOccurrenceElement
 # WHERE
 # 	WR1: Relating :<>: Related;
 # END_ENTITY;
+# ENTITY shape_aspect_relationship
+#   SUPERTYPE OF (ONEOF(assembly_shape_joint_item_relationship, assembly_shape_constraint_item_relationship,
+#                       connectivity_definition_item_relationship, shape_feature_fit_relationship));
+#   name                  : label;            => rdfs:label
+#   description           : OPTIONAL text;    => rdfs:comment
+#   relating_shape_aspect : shape_aspect;     => rdfs:domain
+#   related_shape_aspect  : shape_aspect;     => rdfs:range
+# DERIVE 
+#   id : identifier := get_id_value(SELF);
+# WHERE
+#   WR1: SIZEOF(USEDIN(SELF, 'AP242_MANAGED_MODEL_BASED_3D_ENGINEERING_MIM_LF.ID_ATTRIBUTE.IDENTIFIED_ITEM')) <= 1;
+# END_ENTITY;
 sso:shapeElementRelationship
+	ssmeta:stepImEntityMap "shape_aspect_relationship" ;
+	ssmeta:stepDmMap "ShapeElementRelationship" ;
 	rdf:type owl:ObjectProperty ;
 	rdfs:subPropertyOf lci:arrangedPartOf ;
 	rdfs:domain sso:ShapeElement ;
-	rdfs:range sso:ShapeElement .
+	rdfs:range sso:ShapeElement ;
+	ssmeta:stepImMapAttributeOrder ( rdfs:label rdfs:comment rdfs:domain rdfs:range) . # punning needed if name or description is provided ??
 sso:shapeElementRelationshipInverse 
 	rdf:type owl:ObjectProperty ;
 	owl:inverseOf sso:shapeElementRelationship .
@@ -1469,12 +1532,10 @@ sso:BreakdownObject
 	skos:note "...." ;
 .
 
-# represents IEC 81436-1 ObjectOccurrence
-# A BreakdownOccurrence is a part of either a bigger BreakdownOccurrence or of a BreakdownSystem if it is the top node of a tree.
-# Because of this a BreakdownOccurrence is either a direct or an indirect part of a BreakdownSystem.
-# Consequently a BreakdownOccurrence is a member of exactly one tree of BreakdownOccurrences.
-# In addition a BreakdownOccurrence is a part of a BreakdownObject if one is defined for it. 
-# This makes the BreakdownObjects also indirect part of a BreakdownSystem (as a kind of deduction).
+# A BreakdownOccurrence is equivalent to the IEC 81436-1 definition "Object"Occurrence"
+# A BreakdownOccurrence is a part of either a single higher BreakdownOccurrence or of a single Breakdown.
+# Consequently a BreakdownOccurrence can be used in any of the trees of a BreakdownSystem only once.
+# In addition a BreakdownOccurrence may be a part of a BreakdownObject. 
 # see subtypes:
 # => sso:FunctionalOccurrence
 # => sso:ProductOccurrence
@@ -1486,6 +1547,52 @@ sso:BreakdownOccurrence
 	rdfs:subClassOf lci:Individual ;
 	skos:definition "a ..." ;
 .	
+
+# A Breakdown represents a top node of a BreakdownSystem.
+# The nodes under a Breakdown must be of type BreakdownOccurrence.
+# Unlike a BreakdownOccurrence, a Breakdown does not have a reference designator; it only has an ID.
+# Like a BreakdownOccurrence, excluside subtypes of Breakdown are defined to cover different aspects. 
+sso:Breakdown
+	rdfs:label "Breakdown" ;
+	ssmeta:stepDmMap "Breakdown" ;
+	rdf:type lci:ClassOfIndividual , ssmeta:MainClass ;
+	rdfs:subClassOf lci:Individual ;
+	skos:definition "a Breakdown represents a root node of a BreakdownSystem." ;
+.	
+sso:FunctionBreakdown
+	rdfs:label "FunctionalBreakdown" ;
+	rdf:type lci:ClassOfIndividual , ssmeta:MainClass ;
+	rdfs:subClassOf sso:Breakdown ;
+	skos:definition "a ..." ;
+.
+sso:ProductBreakdown
+	rdfs:label "PhysicalBreakdown" ;
+	rdf:type lci:ClassOfIndividual , ssmeta:MainClass ;
+	rdfs:subClassOf sso:Breakdown ;
+	skos:definition "a ..." ;
+.
+sso:LocationBreakdown
+	rdfs:label "ZonalBreakdown" ;
+	rdf:type lci:ClassOfIndividual , ssmeta:MainClass ;
+	rdfs:subClassOf sso:Breakdown ;
+	skos:definition "a ..." ;
+.
+sso:TypeBreakdown
+	rdf:type lci:ClassOfIndividual , ssmeta:MainClass ;
+	rdfs:subClassOf sso:Breakdown ;
+	skos:definition "a ..." ;
+.
+sso:ActivityBreakdown
+	rdf:type lci:ClassOfIndividual , ssmeta:MainClass ;
+	rdfs:subClassOf sso:Breakdown ;
+	skos:definition "a ..." ;
+.
+sso:OtherBreakdown
+	rdf:type lci:ClassOfIndividual , ssmeta:MainClass ;
+	rdfs:subClassOf sso:Breakdown ;
+	skos:definition "a ..." ;
+.
+
 
 # :breakdown1 sso:breakdownOf :systemX .
 # :systemX sso:hasBreakdown :breakdown1 .
@@ -1566,17 +1673,37 @@ sso:refDes81346
 	rdfs:subPropertyOf sso:refDesClass ;
 .
 sso:refDes81346_2_inherent_function
-	skos:prefLabel "class based single level reference designator as defined by ISO/IEC 81346-2:2009, Table 1 to 3" ;
+	skos:prefLabel "class based single level reference designator as defined by ISO/IEC 81346-2, Table 1 to 3" ;
 	rdf:type owl:DatatypeProperty ;
 	rdfs:subPropertyOf sso:refDes81346 ;
 .
 sso:refDes81346_2_space
-	skos:prefLabel "class of space; ISO/IEC 81346-2:2019, Table 4" ;
+	skos:prefLabel "class of space; ISO/IEC 81346-2, Table 4" ;
 	rdf:type owl:DatatypeProperty ;
 	rdfs:subPropertyOf sso:refDes81346 ;
 .
 sso:refDes81346_2_infrastructure
-	skos:prefLabel "class of infrastructure object; ISO/IEC 81346-2:2019, Table 5" ;
+	skos:prefLabel "class of infrastructure object; ISO/IEC 81346-2, Table 5" ;
+	rdf:type owl:DatatypeProperty ;
+	rdfs:subPropertyOf sso:refDes81346 ;
+.
+sso:refDes81346_10_power_supply_system
+	skos:prefLabel "classes of power supply systems; ISO 81346-10, Table B.1" ;
+	rdf:type owl:DatatypeProperty ;
+	rdfs:subPropertyOf sso:refDes81346 ;
+.
+sso:refDes81346_10_technical_system
+	skos:prefLabel "class of technical systems; ISO 81346-10, Table B.2" ;
+	rdf:type owl:DatatypeProperty ;
+	rdfs:subPropertyOf sso:refDes81346 ;
+.
+sso:refDes81346_10_construction_complex
+	skos:prefLabel "classes of construction complexes; ISO 81346-10, Table C.1" ;
+	rdf:type owl:DatatypeProperty ;
+	rdfs:subPropertyOf sso:refDes81346 ;
+.
+sso:refDes81346_10_construction_entity
+	skos:prefLabel "classes of construction entities; ISO 81346-10, Table C.2" ;
 	rdf:type owl:DatatypeProperty ;
 	rdfs:subPropertyOf sso:refDes81346 ;
 .
@@ -1590,6 +1717,34 @@ sso:refDes81346_14_technical_system
 	rdf:type owl:DatatypeProperty ;
 	rdfs:subPropertyOf sso:refDes81346 ;
 .
+sso:refDes81346_12_functional_system
+	skos:prefLabel "classes of functional systems based on inherent functions; ISO/IEC 81346-12, Table A.1" ;
+	rdf:type owl:DatatypeProperty ;
+	rdfs:subPropertyOf sso:refDes81346 ;
+.
+sso:refDes81346_12_technical_system
+	skos:prefLabel "classes of technical systems based on inherent functions; ISO/IEC 81346-12, Table A.2" ;
+	rdf:type owl:DatatypeProperty ;
+	rdfs:subPropertyOf sso:refDes81346 ;
+.
+sso:refDes81346_20_prime_process
+	skos:prefLabel "classes of prime systems for aircrafts; IEC 81346-50 CD, Table AA.1" ;
+	rdf:type owl:DatatypeProperty ;
+	rdfs:subPropertyOf sso:refDes81346 ;
+.
+sso:refDes81346_50_activity_process
+	skos:prefLabel "classes of activity processes; IEC 81346-50 CD, Table AA.2 and AA.3" ;
+	rdf:type owl:DatatypeProperty ;
+	rdfs:subPropertyOf sso:refDes81346 ;
+.
+sso:refDes81346_50_task_processes
+	skos:prefLabel "classes of task processes; IEC 81346-50 CD:, Table AA.4 and AA.5" ;
+	rdf:type owl:DatatypeProperty ;
+	rdfs:subPropertyOf sso:refDes81346 ;
+.
+
+
+
 
 
 
@@ -1737,11 +1892,11 @@ sso:Part_PartDesign
 
 sso:definingGeometry
 	rdf:type owl:ObjectProperty ;
-	rdfs:subPropertyOf rep:individualShapeRepresentation .
+	rdfs:subPropertyOf sso:shapeDefinitionRepresentation .
 
 sso:auxiliaryGeometry
 	rdf:type owl:ObjectProperty ;
-	rdfs:subPropertyOf rep:individualRepresentation ;
+	rdfs:subPropertyOf sso:propertyDefinitionRepresentation ;
 	rdfs:domain sso:PartDefinition .
 
 # ENTITY AssemblyDefinition
@@ -1784,7 +1939,7 @@ sso:Part_WiringHarnessAssemblyDesign_EdgeBasedTopologicalRepresentationWithLengt
 
 sso:topology
 	rdf:type owl:ObjectProperty ;
-	rdfs:subPropertyOf rep:individualRepresentation ;
+	rdfs:subPropertyOf sso:propertyDefinitionRepresentation ;
 	rdfs:domain sso:PartDesign .
 
 # ENTITY MatingDefinition
@@ -1856,7 +2011,7 @@ sso:collectedPartRelationship
 # 	SUPERTYPE OF (ONEOF(NextAssemblyOccurrenceUsage, PromissoryAssemblyOccurrenceUsage))
 # 	SUBTYPE OF(ViewOccurrenceRelationship);
 # 	SELF\ViewOccurrenceRelationship.Relating : AssemblyDefinition;
-# 	Placement : OPTIONAL SET[1:?] OF TransformationAndAssociationSelect; => rep::contextDependentShapeRepresentation
+# 	Placement : OPTIONAL SET[1:?] OF TransformationAndAssociationSelect; => rep:contextDependentShapeRepresentation
 # WHERE
 # WR1: NOT('GEOMETRICREPRESENTATIONRELATIONSHIPWITHPLACEMENTTRANSFORMATION' IN TYPEOF(Placement)) OR (SIZEOF(QUERY(ix <* Placement | ix\RepresentationRelationship.Definitional = TRUE)) = 0);
 # END_ENTITY;
@@ -4453,9 +4608,11 @@ sso:DatumOrCommonDatum
 #   owner : datum_system FOR constituents;
 # END_ENTITY;
 sso:DatumReferenceCompartment
-	ssmeta:stepImEntityMap "GeneralDatumReference" ;
-	rdf:type owl:Class , ssmeta:AbstractClass ;
-	rdfs:subClassOf sso:GeneralDatumReference .
+	ssmeta:stepImEntityMap "datum_reference_compartment" ;
+	rdf:type owl:Class , ssmeta:MainClass ;
+	rdfs:subClassOf sso:GeneralDatumReference ;
+	ssmeta:stepImMapAttributeOrder (  ) .
+
 sso:ListOfDatumReferenceCompartment
  	a rdfs:Class ;
 	rdfs:subClassOf rdf:List ;
@@ -4473,7 +4630,7 @@ sso:ListOfDatumReferenceCompartment
 # END_ENTITY;
 sso:DatumReferenceElement
 	ssmeta:stepImEntityMap "datum_reference_element" ;
-	rdf:type owl:Class , ssmeta:AbstractClass ;
+	rdf:type owl:Class , ssmeta:MainClass ;
 	rdfs:subClassOf sso:GeneralDatumReference .
 
 # TYPE common_datum_list = LIST[2:?] OF datum_reference_element;
@@ -4524,16 +4681,10 @@ sso:DatumSystem
 	rdf:type owl:Class , ssmeta:MainClass ;
 	rdfs:subClassOf sso:ShapeElement ;
 	ssmeta:stepImMapAttributeOrder ( sso:datumSystemConstituents ) .
-sso:ListOfDatumSystem   # only one used!
- 	a rdfs:Class ;
-	rdfs:subClassOf rdf:List ;
-	rdfs:label "list of datum_system" ;
-	ssmeta:ofType sso:DatumSystem .
-
 sso:datumSystemConstituents
 	ssmeta:stepDmMap "datum_system.constituents" ;
 	a owl:ObjectProperty ;
-	rdfs:subPropertyOf rep:itemIdentifiedRepresentationUsage ;
+	rdfs:subPropertyOf sso:itemIdentifiedRepresentationUsage ;
 	rdfs:domain sso:DatumSystem ;
 	rdfs:range sso:ListOfDatumReferenceCompartment .
 
@@ -4578,10 +4729,13 @@ sso:DerivedShapeElement
 # ENTITY dimensional_location_with_datum_feature
 #   SUBTYPE OF (datum_feature, dimensional_location);
 # END_ENTITY;
-# sso:DimensionalLocationWithDatumFeature
-#	ssmeta:stepImEntityMap "dimensional_location_with_datum_feature" ;
-#	rdf:type owl:Class , ssmeta:MainClass ;
-#	rdfs:subClassOf sso:DatumFeature, sso:DimensionalLocation .
+sso:dimensionalLocationWithDatumFeature
+	ssmeta:stepImEntityMap "dimensional_location_with_datum_feature" ;
+	a owl:ObjectProperty ;
+	rdfs:subPropertyOf sso:dimensionalLocation ;
+	rdfs:subClassOf sso:DatumFeature ;
+	ssmeta:stepImMapSupertypeOrder ( sso:DatumFeature  sso:dimensionalLocation ) ;
+	ssmeta:stepImMapAttributeOrder ( ) .
 
 # ENTITY dimensional_size_with_datum_feature
 #   SUBTYPE OF (datum_feature, dimensional_size);
@@ -4763,7 +4917,7 @@ sso:dimensionalCharacteristicRepresentation
 sso:DimensionalCharacteristic
 	a owl:Class , ssmeta:SelectClass ;
 	ssmeta:stepImSelectMap "dimensional_characteristic" ;
-	owl:unionOf ( sso:DimensionalLocation sso:DimensionalSize ) .
+	owl:unionOf ( sso:dimensionalLocation sso:DimensionalSize ) .
 
 # ENTITY dimensional_location
 #   SUPERTYPE OF (ONEOF (angular_location,
@@ -4779,51 +4933,50 @@ sso:DimensionalCharacteristic
 #   WR1: SELF\shape_aspect_relationship.relating_shape_aspect :<>: SELF\shape_aspect_relationship.related_shape_aspect;
 #   WR2: SELF\shape_aspect_relationship.relating_shape_aspect.of_shape :=: SELF\shape_aspect_relationship.related_shape_aspect.of_shape;
 # END_ENTITY;
-sso:DimensionalLocation
+sso:dimensionalLocation
 	ssmeta:stepImEntityMap "dimensional_location" ;
-	a owl:Class , ssmeta:MainClass ;
-#	rdfs:subClassOf sso:ShapeAspectRelationship ;  # NO, don't treat it this way for SST
-	ssmeta:stepImMapAttributeOrder ( rdfs:label rdfs:comment ) .
+	a owl:ObjectProperty ;
+	rdfs:domain sso:ShapeElement ;
+	rdfs:range sso:ShapeElement ;
+	ssmeta:stepImMapAttributeOrder ( rdfs:label rdfs:comment rdfs:range rdfs:domain ) .
 
 # ENTITY dimensional_location_with_path
 #   SUBTYPE OF (dimensional_location);
 #   path : shape_aspect;
 # END_ENTITY;
-sso:DimensionalLocationWithPath
-	ssmeta:stepImEntityMap "dimensional_location" ;
-	a owl:Class , ssmeta:MainClass ;
-	rdfs:subClassOf sso:DimensionalLocation ;
+sso:dimensionalLocationWithPath
+	ssmeta:stepImEntityMap "dimensional_location_with_path" ;
+	a owl:ObjectProperty ;
+	rdfs:subPropertyOf sso:dimensionalLocation ;
 	ssmeta:stepImMapAttributeOrder ( sso:shapeElementLocationPath ) .
-
 sso:shapeElementLocationPath
 	a owl:ObjectProperty ;
 	ssmeta:stepImEntityMap "dimensional_location_with_path.path" ;
-	rdfs:domain sso:DimensionalLocationWithPath ;
+	rdfs:domain sso:dimensionalLocationWithPath ;
 	rdfs:range sso:ShapeElement .
 
 # ENTITY angular_location
 #   SUBTYPE OF (dimensional_location);
 #   angle_selection : angle_relator;
 # END_ENTITY;
-sso:AngularLocation
+sso:angularLocation
 	ssmeta:stepImEntityMap "angular_location" ;
-	a owl:Class , ssmeta:MainClass ;
-	rdfs:subClassOf sso:DimensionalLocation ;
+	a owl:ObjectProperty ;
+	rdfs:subPropertyOf sso:dimensionalLocation ;
 	ssmeta:stepImMapAttributeOrder ( sso:angleSelection ) .
-
 sso:angleSelection
 	a owl:ObjectProperty ;
 	ssmeta:stepImEntityMap "angular_location.angle_selection" ;
-	rdfs:domain sso:AngularLocation ;
+	rdfs:domain sso:angularLocation ;
 	rdfs:range sso:AngleRelator .
 
 # ENTITY directed_dimensional_location
 #   SUBTYPE OF (dimensional_location);
 # END_ENTITY;
-sso:DirectedDimensionalLocation
+sso:directedDimensionalLocation
 	ssmeta:stepImEntityMap "directed_dimensional_location" ;
 	a owl:Class , ssmeta:MainClass ;
-	rdfs:subClassOf sso:DimensionalLocation ;
+	rdfs:subPropertyOf sso:dimensionalLocation ;
 	ssmeta:stepImMapAttributeOrder ( ) .
 
 # TYPE dimensional_location_with_normal_constraint_type = ENUMERATION OF
@@ -4884,11 +5037,16 @@ sso:DimensionalLocationWithNormalConstraintType_uniform_thickness_torus_torus
 #   WR1: TYPEOF(surface1) = TYPEOF(surface2);
 #   WR2: surface1 :<>: surface2;
 # END_ENTITY;
-sso:DimensionalLocationWithNormalConstraint
+sso:dimensionalLocationWithNormalConstraint
 	ssmeta:stepImEntityMap "dimensional_location_with_normal_constraint" ;
 	a owl:Class , ssmeta:MainClass ;
-	rdfs:subClassOf sso:DirectedDimensionalLocation ;
-	ssmeta:stepImMapAttributeOrder (  ) .
+	rdfs:subPropertyOf sso:directedDimensionalLocation ;
+	ssmeta:stepImMapAttributeOrder ( sso:shapeElementLocationPath ) .
+sso:dimensionalLocationWithNormalConstraint_classification
+	a owl:ObjectProperty ;
+	ssmeta:stepImEntityMap "dimensional_location_with_normal_constraint.classification" ;
+	rdfs:domain sso:dimensionalLocationWithNormalConstraint ;
+	rdfs:range sso:DimensionalLocationWithNormalConstraintType .
 
 
 # ENTITY dimensional_size
@@ -5186,7 +5344,7 @@ sso:GeometricToleranceTarget
 	ssmeta:stepImSelectMap "datum_reference_modifier" ;
 	a owl:Class , ssmeta:SelectClass ;
 	owl:unionOf ( 
-		sso:DimensionalLocation 
+		sso:dimensionalLocation 
 		sso:DimensionalSize 
 		sso:PartDesign
 		sso:ShapeElement ) .
@@ -5257,7 +5415,7 @@ sso:ToleranceZoneTarget
 	ssmeta:stepImSelectMap "tolerance_zone_target" ;
 	a owl:Class , ssmeta:SelectClass ;
 	owl:unionOf ( 
-		sso:DimensionalLocation 
+		sso:dimensionalLocation 
 		sso:DimensionalSize 
 		sso:GeometricTolerance
 		sso:GeneralDatumReference ) .
@@ -5326,16 +5484,16 @@ sso:GeometricTolerance
 
 sso:geometricToleranceMagnitude
 	ssmeta:stepImAttributeMap "geometric_tolerance.magnitude" ;
-	a owl:DatatypeProperty , owl:FunctionalProperty ;
+	a owl:ObjectProperty , owl:FunctionalProperty ;
 	rdfs:subPropertyOf lci:partOf ;
-	rdfs:domain  rep:Representation ;
-	rdfs:range xsd:double .
+	rdfs:domain  sso:GeometricTolerance ;
+	rdfs:range qau:Length .
 
 sso:tolerancedShapeAspect
 	ssmeta:stepImAttributeMap "geometric_tolerance.toleranced_shape_aspect" ;
 	a owl:DatatypeProperty , owl:FunctionalProperty ;
 	rdfs:subPropertyOf lci:partOf ;
-	rdfs:domain  rep:Representation ;
+	rdfs:domain  sso:GeometricTolerance ;
 	rdfs:range sso:GeometricToleranceTarget .
 
 # ENTITY geometric_tolerance_auxiliary_classification;
@@ -5388,28 +5546,27 @@ sso:geometricToleranceRelationship
 #                        symmetry_tolerance,
 #                        total_runout_tolerance))
 #   SUBTYPE OF (geometric_tolerance);
-#   datum_system : SET[1:?] OF datum_system_or_reference;
+#   datum_system : SET[1:?] OF datum_system_or_reference; # NOW ONLY SINGLE datum_system
 # WHERE
 #   WR1: (SIZEOF(QUERY(ds <* datum_system | 'SHAPE_TOLERANCE_SCHEMA.' + 'DATUM_SYSTEM' in TYPEOF(ds)))=0) OR (SIZEOF(datum_system)=1);
 # END_ENTITY;
 # WR1: If the attribute datum_system contains a datum_system there shall be only one and there shall be no datum_references. 
-sso:GeometricToleranceWithDatumReference
-	ssmeta:stepImEntityMap "geometric_tolerance_with_datum_reference" ;
-	rdf:type owl:Class , ssmeta:MainClass ;
-	rdfs:subClassOf sso:GeometricTolerance ;
-	ssmeta:stepImMapAttributeOrder ( sso:datumSystemX ) .
-
+#
 # TYPE datum_system_or_reference = SELECT
 #    (datum_reference,   # deprectated !!
 #     datum_system);     # only 1 !!
 # END_TYPE;
-
+sso:GeometricToleranceWithDatumSystem
+	ssmeta:stepImEntityMap "geometric_tolerance_with_datum_reference" ;
+	rdf:type owl:Class , ssmeta:ConnotationalClass ;
+	rdfs:subClassOf sso:GeometricTolerance ;
+	ssmeta:stepImMapAttributeOrder ( sso:datumSystemX ) .
 sso:datumSystemX
 	ssmeta:stepDmMap "geometric_tolerance_with_datum_reference.datum_system" ;
 	a owl:ObjectProperty ;
 #	rdfs:subPropertyOf  ;
-	rdfs:domain  sso:GeometricToleranceWithDatumReference ;
-	rdfs:range sso:ListOfDatumSystem .
+	rdfs:domain  sso:GeometricTolerance ;
+	rdfs:range sso:DatumSystem .  
 
 # ENTITY geometric_tolerance_with_defined_area_unit
 #   SUBTYPE OF (geometric_tolerance_with_defined_unit);
@@ -5433,7 +5590,7 @@ sso:datumSystemX
 # END_ENTITY;
 sso:GeometricToleranceWithDefinedUnitAreaSize
 	ssmeta:stepImEntityMap "geometric_tolerance_with_defined_area_unit" ;
-	rdf:type owl:Class , ssmeta:DummyStepIrClass ;
+	rdf:type owl:Class , ssmeta:ConnotationalClass ;
 	rdfs:subClassOf sso:GeometricToleranceWithDefinedUnit ;
 	ssmeta:stepImMapAttributeOrder ( sso:geometricToleranceWithDefinedAreaUnitType sso:geometricToleranceWithDefinedUnitSize2 ) .
 
@@ -5480,7 +5637,7 @@ sso:geometricToleranceWithDefinedUnitSize
 # END_ENTITY;
 sso:GeometricToleranceWithMaximumTolerance
 	ssmeta:stepImEntityMap "geometric_tolerance_with_maximum_tolerance" ;
-	rdf:type owl:Class , ssmeta:MainClass ;
+	rdf:type owl:Class , ssmeta:ConnotationalClass ;
 	rdfs:subClassOf sso:GeometricToleranceWithModifiers ;
 	ssmeta:stepImMapAttributeOrder ( sso:geometricToleranceWithMaximumToleranceValue ) .
 
@@ -5493,7 +5650,7 @@ sso:geometricToleranceWithMaximumToleranceValue
 
 # ENTITY geometric_tolerance_with_modifiers
 #   SUBTYPE OF (geometric_tolerance);
-#   modifiers : SET[1:?] OF geometric_tolerance_modifier; => sso:geometricToleranceModifier
+#   modifiers : SET[1:?] OF geometric_tolerance_modifier; => sso:geometricToleranceModifierX
 # WHERE
 #   WR1: NOT (geometric_tolerance_modifier.circle_a IN modifiers) OR
 #            (('PRODUCT_PROPERTY_DEFINITION_SCHEMA.SHAPE_ASPECT' IN
@@ -5514,7 +5671,7 @@ sso:geometricToleranceModifierX
 	ssmeta:stepImAttributeMap "geometric_tolerance_with_modifiers.modifiers" ;
 	a owl:ObjectProperty , owl:FunctionalProperty ;
 	rdfs:subPropertyOf lci:partOf ;
-	rdfs:domain  sso:GeometricToleranceWithModifiers ;
+	rdfs:domain  sso:GeometricTolerance ;
 	rdfs:range sso:GeometricToleranceModifier .
 
 # TYPE gps_filtration_specification_target = EXTENSIBLE GENERIC_ENTITY SELECT
@@ -5597,7 +5754,12 @@ sso:LimitsAndFits
 	ssmeta:stepImEntityMap "limits_and_fits" ;
 	rdf:type owl:Class , ssmeta:MainClass ;
 	rdfs:subClassOf lci:Individual ;
-	ssmeta:stepImMapAttributeOrder ( sso:GeometricToleranceModifier ) .
+	ssmeta:stepImMapAttributeOrder ( 
+		sso:limitsAndFitsFormVariance
+		sso:limitsAndFitsZoneVariance
+		sso:limitsAndFitsGrade
+		sso:limitsAndFitsSource
+	 ) .
 sso:limitsAndFitsFormVariance
 	ssmeta:stepImAttributeMap "limits_and_fits.form_variance" ;
 	a owl:DatatypeProperty , owl:FunctionalProperty ;
@@ -5676,7 +5838,7 @@ sso:plusMinusToleranceDimension
 	ssmeta:stepImAttributeMap "oriented_tolerance_zone.orientation" ;
 	a owl:ObjectProperty , owl:FunctionalProperty ;
 	rdfs:domain  sso:PlusMinusTolerance ;
-	rdfs:range sso:OrientedToleranceZoneType  .
+	rdfs:range sso:DimensionalCharacteristic  .
 
 # ENTITY projected_zone_definition
 #   SUBTYPE OF (tolerance_zone_definition);
@@ -5887,7 +6049,7 @@ sso:unequallyDisposedGeometricToleranceDisplacement
 sso:AngularityTolerance
 	ssmeta:stepImEntityMap "angularity_tolerance" ;
 	rdf:type owl:Class , ssmeta:MainClass ;
-	rdfs:subClassOf sso:GeometricToleranceWithDatumReference .
+	rdfs:subClassOf sso:GeometricToleranceWithDatumSystem .
 
 # ENTITY circular_runout_tolerance                                                               
 #   SUBTYPE OF (geometric_tolerance_with_datum_reference);# 
@@ -5895,7 +6057,7 @@ sso:AngularityTolerance
 sso:CircularRunoutTolerance
 	ssmeta:stepImEntityMap "circular_runout_tolerance" ;
 	rdf:type owl:Class , ssmeta:MainClass ;
-	rdfs:subClassOf sso:GeometricToleranceWithDatumReference .
+	rdfs:subClassOf sso:GeometricToleranceWithDatumSystem .
 
 # ENTITY coaxiality_tolerance
 #   SUBTYPE OF (geometric_tolerance_with_datum_reference);
@@ -5903,7 +6065,7 @@ sso:CircularRunoutTolerance
 sso:CoaxialityTolerance
 	ssmeta:stepImEntityMap "coaxiality_tolerance" ;
 	rdf:type owl:Class , ssmeta:MainClass ;
-	rdfs:subClassOf sso:GeometricToleranceWithDatumReference .
+	rdfs:subClassOf sso:GeometricToleranceWithDatumSystem .
 
 # ENTITY common_datum
 #   SUBTYPE OF (composite_shape_aspect, datum);
@@ -5924,7 +6086,7 @@ sso:CoaxialityTolerance
 sso:ConcentricityTolerance
 	ssmeta:stepImEntityMap "concentricity_tolerance" ;
 	rdf:type owl:Class , ssmeta:MainClass ;
-	rdfs:subClassOf sso:GeometricToleranceWithDatumReference .
+	rdfs:subClassOf sso:GeometricToleranceWithDatumSystem .
 
 # ENTITY cylindricity_tolerance
 #   SUBTYPE OF (geometric_tolerance);
@@ -5960,7 +6122,7 @@ sso:LineProfileTolerance
 sso:ParallelismTolerance
 	ssmeta:stepImEntityMap "parallelism_tolerance" ;
 	rdf:type owl:Class , ssmeta:MainClass ;
-	rdfs:subClassOf sso:GeometricToleranceWithDatumReference .
+	rdfs:subClassOf sso:GeometricToleranceWithDatumSystem .
 
 # ENTITY perpendicularity_tolerance
 #   SUBTYPE OF (geometric_tolerance_with_datum_reference);
@@ -5968,7 +6130,7 @@ sso:ParallelismTolerance
 sso:PerpendicularityTolerance
 	ssmeta:stepImEntityMap "perpendicularity_tolerance" ;
 	rdf:type owl:Class , ssmeta:MainClass ;
-	rdfs:subClassOf sso:GeometricToleranceWithDatumReference .
+	rdfs:subClassOf sso:GeometricToleranceWithDatumSystem .
 
 # ENTITY position_tolerance
 #   SUBTYPE OF (geometric_tolerance);
@@ -6012,7 +6174,7 @@ sso:SurfaceProfileTolerance
 sso:SymmetryTolerance
 	ssmeta:stepImEntityMap "symmetry_tolerance" ;
 	rdf:type owl:Class , ssmeta:MainClass ;
-	rdfs:subClassOf sso:GeometricToleranceWithDatumReference .
+	rdfs:subClassOf sso:GeometricToleranceWithDatumSystem .
 
 # ENTITY total_runout_tolerance
 #   SUBTYPE OF (geometric_tolerance_with_datum_reference);
@@ -6020,7 +6182,7 @@ sso:SymmetryTolerance
 sso:TotalRunoutTolerance
 	ssmeta:stepImEntityMap "total_runout_tolerance" ;
 	rdf:type owl:Class , ssmeta:MainClass ;
-	rdfs:subClassOf sso:GeometricToleranceWithDatumReference .
+	rdfs:subClassOf sso:GeometricToleranceWithDatumSystem .
 
 ###########################################
 
@@ -6556,6 +6718,139 @@ sso:CompoundFeature
 # END_ENTITY; -- vee_profile
 
 #----------------------------------------------------------------------------------------------------------------------------------------------------------
+# from product_property_representation_schema.exp
+# partially, here only item_identified_representation_usage, see also rep ontology
+
+# TYPE item_identified_representation_usage_definition = EXTENSIBLE GENERIC_ENTITY SELECT (
+#   represented_definition);
+# END_TYPE;
+
+# TYPE item_identified_representation_usage_select = SELECT (
+#   representation_item,
+#   list_representation_item,
+#   set_representation_item);
+# END_TYPE;  
+
+# ENTITY chain_based_item_identified_representation_usage
+#   SUBTYPE OF (item_identified_representation_usage);
+#   nodes : LIST [2:?] OF UNIQUE representation;
+#   undirected_link : LIST [1:?] OF chained_representation_link;
+# DERIVE
+#   root : representation := nodes[1];
+#   SELF\item_identified_representation_usage.used_representation RENAMED leaf : representation := nodes[HIINDEX(nodes)];
+#   directed_link : LIST [1:?] OF representation_relationship := get_directed_link(nodes, undirected_link);
+# WHERE
+#   WR1 : EXISTS(directed_link);
+# END_ENTITY;
+# The chain consisting of nodes and undirected_link together with the inherited identified_item
+# is turned into a collection that is a path through the RDF graph.
+# For now we will represent the full path.
+# Later we may potentially allow optimizations by dropping some intermediate nodes.
+# => see :itemIdentifiedRepresentationUsage 
+sso:chainBasedRepresentationItemUsage
+	ssmeta:stepImEntityMap "chain_based_item_identified_representation_usage" ;
+	a owl:ObjectProperty ;
+	rdfs:subPropertyOf sso:representationItemUsage ;
+	rdfs:domain  sso:DraughtingModelItemDefinition ;
+	rdfs:range sso:DraughtingModelItemAssociationSelect ;  # either a single one, or a set or a collection / list
+	ssmeta:stepImMapAttributeOrder ( 
+		sso:chainBasedRepresentationItemUsage_nodes 
+		sso:chainBasedRepresentationItemUsage_undirected_link 
+	) .
+sso:chainBasedRepresentationItemUsage_nodes
+	a owl:ObjectProperty , owl:FunctionalProperty ;
+	ssmeta:stepImAttributeMap "chain_based_item_identified_representation_usage.nodes" ;
+	rdfs:domain owl:ObjectProperty ; # :chainBasedRepresentationItemUsage ;
+	rdfs:range rep:ListOfRepresentation .
+sso:chainBasedRepresentationItemUsage_undirected_link
+	a owl:ObjectProperty , owl:FunctionalProperty ;
+	ssmeta:stepImAttributeMap "chain_based_item_identified_representation_usage.undirected_link" ;
+	rdfs:domain owl:ObjectProperty ; # :chainBasedRepresentationItemUsage ;
+	rdfs:range rep:ChainedRepresentationLink .
+	
+# ENTITY context_dependent_shape_representation;
+#   representation_relation : shape_representation_relationship; => rdfs:range
+#   represented_product_relation : product_definition_shape; => rdfs:domain, 
+#     # but note that the product_definition_shape is skipped and instead the domain points
+#     # to a PRODUCT_DEFINITION_RELATIONSHIP, typically a NAUO, the product_definition_shape.definition is pointing to.
+      # for SST the generic type is lci:assembledPartOf
+# DERIVE
+#   description : text := get_description_value(SELF);
+#   name : label := get_name_value(SELF);
+# WHERE
+#   WR1: 'PRODUCT_DEFINITION_SCHEMA.PRODUCT_DEFINITION_RELATIONSHIP' IN TYPEOF(SELF.represented_product_relation.definition);
+#   WR2: SIZEOF(USEDIN(SELF, 'BASIC_ATTRIBUTE_SCHEMA.' + 'DESCRIPTION_ATTRIBUTE.DESCRIBED_ITEM')) <= 1;
+#   WR3: SIZEOF(USEDIN(SELF, 'BASIC_ATTRIBUTE_SCHEMA.' + 'NAME_ATTRIBUTE.NAMED_ITEM')) <= 1;
+# END_ENTITY;
+sso:contextDependentShapeRepresentation
+	ssmeta:stepImEntityMap "context_dependent_shape_representation" ;
+	a owl:ObjectProperty ;
+	rdfs:domain  lci:assembledPartOf ; 
+	rdfs:range rep:shapeRepresentationRelationship ;
+	ssmeta:stepImMapAttributeOrder ( rdfs:range rdfs:domain ) .
+
+# ENTITY item_identified_representation_usage;
+#   name : label;        => rdfs:label
+#   description : OPTIONAL text;       => rdfs:comment
+#   definition : item_identified_representation_usage_definition; # rdfs:domain
+#   used_representation : representation; # skipped, application has to figure out the 
+#   identified_item : item_identified_representation_usage_select; # rdfs:range
+# UNIQUE
+#  UR1: used_representation, identified_item;
+#  UR2: used_representation, definition;
+# WHERE
+#   WR1:NOT (SIZEOF(identified_item) = 1) OR (used_representation IN using_representations(identified_item));
+#   WR2: NOT (SIZEOF(identified_item) > 1) OR (used_representation IN get_representations_for_items(identified_item));
+# END_ENTITY;
+sso:representationItemUsage
+	ssmeta:stepImEntityMap "item_identified_representation_usage" ;
+	a owl:ObjectProperty ;
+	rdfs:domain  lci:Individual ;
+	rdfs:range rep:RepresentationItem ;  # either a single one, or a set or a collection / list
+	ssmeta:stepImMapAttributeOrder ( rdfs:label rdfs:comment rdfs:domain sso:itemIdentifiedRepresentationUsage rdfs:range ) .
+sso:itemIdentifiedRepresentationUsage
+	ssmeta:stepImEntityMap "item_identified_representation_usage.used_representation" ;
+	a owl:ObjectProperty ;
+#	rdfs:domain  owl:ObjectProperty ;
+	rdfs:range rep:Representation .
+
+# ENTITY property_definition_representation;
+#   definition : represented_definition;
+#   used_representation : representation;
+# DERIVE
+#   description : text := get_description_value(SELF);
+#   name : label := get_name_value(SELF);
+# WHERE
+#   WR1: SIZEOF(USEDIN(SELF, 'BASIC_ATTRIBUTE_SCHEMA.' + 'DESCRIPTION_ATTRIBUTE.DESCRIBED_ITEM')) <= 1;
+#   WR2: SIZEOF(USEDIN(SELF, 'BASIC_ATTRIBUTE_SCHEMA.' + 'NAME_ATTRIBUTE.NAMED_ITEM')) <= 1;
+# END_ENTITY;
+sso:propertyDefinitionRepresentation
+	ssmeta:stepImEntityMap "property_definition_representation" ;
+	a owl:ObjectProperty ;
+	rdfs:domain  lci:Individual ;
+	rdfs:range rep:Representation ;
+	ssmeta:stepImMapAttributeOrder ( rdfs:domain rdfs:range ) .
+
+# ENTITY shape_definition_representation
+#   SUBTYPE OF (property_definition_representation);
+#   SELF\property_definition_representation.definition : property_definition; # rdfs:domain
+#   SELF\property_definition_representation.used_representation : shape_representation; # rdfs:range
+# WHERE
+#   WR1: ('PRODUCT_PROPERTY_DEFINITION_SCHEMA.PRODUCT_DEFINITION_SHAPE' IN TYPEOF(definition)) OR
+#        ('PRODUCT_PROPERTY_DEFINITION_SCHEMA.SHAPE_DEFINITION' IN TYPEOF(definition\property_definition.definition));   
+# END_ENTITY;
+sso:shapeDefinitionRepresentation
+	ssmeta:stepImEntityMap "shape_definition_representation" ;
+	a owl:ObjectProperty ;
+	rdfs:subPropertyOf sso:propertyDefinitionRepresentation ;
+	rdfs:range rep:ShapeRepresentation .
+
+
+
+
+
+
+#----------------------------------------------------------------------------------------------------------------------------------------------------------
 # SCHEMA mechanical_design_schema '{iso standard 10303 part(113) version(2) object(1) mechanical_design_schema(3)}';
 
 # TYPE annotation_placeholder_occurrence_role = ENUMERATION OF
@@ -6573,6 +6868,20 @@ sso:CompoundFeature
 #    planar_box);
 # END_TYPE;
 
+# ENTITY annotation_placeholder_occurrence
+#   SUBTYPE OF (annotation_occurrence, geometric_representation_item);
+#   SELF\styled_item.item : geometric_set;
+#   role : annotation_placeholder_occurrence_role;
+#   line_spacing : positive_length_measure;
+# INVERSE
+#   the_callout : draughting_callout FOR contents;
+#   the_draughting_model_item_association_with_placeholders : SET[0:1] OF draughting_model_item_association_with_placeholder FOR annotation_placeholder;
+# WHERE
+#   WR1: md_valid_content_in_geometric_set_for_placeholder(item);
+#   WR2: NOT (role = annotation_placeholder_occurrence_role.gps_data) OR ((SIZEOF(the_draughting_model_item_association_with_placeholders) = 1) AND md_pmi_name_and_type_correlation(SELF));
+# END_ENTITY;
+# => see rep:AnnotationPlaceholderOccurrence
+
 # ENTITY draughting_model_item_association_with_placeholder
 #   SUBTYPE OF (draughting_model_item_association);
 # --  SELF\draughting_model_item_association.definition          : draughting_model_item_definition;
@@ -6580,8 +6889,164 @@ sso:CompoundFeature
 #   SELF\item_identified_representation_usage.identified_item  : draughting_callout;
 #   annotation_placeholder                                     : annotation_placeholder_occurrence;
 # END_ENTITY;
+# => see :itemIdentifiedRepresentationUsage & :draughtingModelItemUsage
+sso:draughtingModelItemAssociationWithPlaceholder
+	ssmeta:stepImEntityMap "draughting_model_item_association_with_placeholder" ;
+	a owl:ObjectProperty ;
+	rdfs:subPropertyOf sso:draughtingModelItemUsage ;
+#	rdfs:domain  sso:DraughtingModelItemDefinition ;
+	rdfs:range rep:DraughtingCallout ; 
+	ssmeta:stepImMapAttributeOrder ( ) .
+sso:draughtingModelItemUsage_annotation_placeholder
+	a owl:ObjectProperty , owl:FunctionalProperty ;
+	ssmeta:stepImAttributeMap "draughting_model_item_association_with_placeholder.annotation_placeholder" ;
+	rdfs:domain owl:ObjectProperty ; # sso:draughtingModelItemUsage ;
+	rdfs:range rep:AnnotationPlaceholderOccurrence .
+
 
 # ENTITY pmi_requirement_item_association
 #   SUBTYPE OF (item_identified_representation_usage);
 #   requirement : characterized_object; 
 # END_ENTITY;
+
+# - moved from rep: to here to avoid go cyclic reference conflicts 
+# ENTITY default_model_geometric_view
+#  SUBTYPE OF (model_geometric_view, shape_aspect);
+#  DERIVE
+#    Self\shape_aspect.product_definitional : LOGICAL := FALSE;
+#  UNIQUE 
+#    UR1:of_shape;
+#  WHERE
+#   WR1: SELF\characterized_object.name = SELF\shape_aspect.name;
+#   WR2: NOT EXISTS(SELF\characterized_object.description);
+#   WR3: NOT EXISTS(SELF\shape_aspect.description);
+# END_ENTITY;
+sso:DefaultModelGeometricView
+	ssmeta:stepImEntityMap "default_model_geometric_view" ;
+	a owl:Class , ssmeta:MainClass ;
+	rdfs:subClassOf rep:ModelGeometricView , sso:ShapeElement ;
+	ssmeta:stepImMapSupertypeOrder ( rep:ModelGeometricView sso:ShapeElement ) ;
+	ssmeta:stepImMapAttributeOrder ( ) .
+
+# ENTITY pmi_requirement_item_association
+#   SUBTYPE OF (item_identified_representation_usage);
+#   requirement : characterized_object; 
+# END_ENTITY;
+# => see :itemIdentifiedRepresentationUsage 
+sso:representationItemUsageWithRequirement
+	ssmeta:stepImEntityMap "pmi_requirement_item_association" ;
+	a owl:ObjectProperty ;
+	rdfs:subPropertyOf sso:representationItemUsage ;
+	rdfs:domain  sso:DraughtingModelItemDefinition ;
+	rdfs:range sso:DraughtingModelItemAssociationSelect ;  # either a single one, or a set or a collection / list
+	ssmeta:stepImMapAttributeOrder ( ) .
+sso:representationItemUsageWithRequirementX
+	a owl:ObjectProperty , owl:FunctionalProperty ;
+	ssmeta:stepImAttributeMap "pmi_requirement_item_association.requirement" ;
+	rdfs:domain owl:ObjectProperty ; # sso:draughtingModelItemUsage ;
+	rdfs:range rep:AnnotationPlaceholderOccurrence .
+
+
+#----------------------------------------------------------------------------------------------------------------------------------------------------------
+# SCHEMA draughting_element_schema
+
+#----------------------------------------------------------------------------------------------------------------------------------------------------------
+
+# TYPE draughting_model_item_definition = EXTENSIBLE GENERIC_ENTITY SELECT (
+#   product_definition_shape,
+#   property_definition, 
+#   shape_aspect, 
+#   shape_aspect_relationship);
+# END_TYPE;
+# sso: imports rep:, therefore rep: can not refer to sso:
+sso:DraughtingModelItemDefinition
+	ssmeta:stepImSelectMap "draughting_model_item_definition" ;
+	a owl:Class , ssmeta:SelectClass ;
+	owl:unionOf (
+		sso:PartDesign
+		sso:ShapeElement
+		sso:shapeElementRelationship ) .
+
+#   TYPE draughting_model_item_select = SELECT
+#     (mapped_item,
+#      styled_item,
+#      axis2_placement,
+#      camera_model,
+#      draughting_callout);
+#   END_TYPE;  
+
+# TYPE draughting_model_item_association_select = SELECT (
+#   annotation_occurrence,
+#   draughting_callout);
+# END_TYPE;
+sso:DraughtingModelItemAssociationSelect
+	ssmeta:stepImSelectMap "draughting_model_item_association_select" ;
+	a owl:Class , ssmeta:SelectClass ;
+	owl:unionOf (
+		rep:AnnotationOccurrence
+		rep:DraughtingCallout ) .
+
+# ENTITY draughting_model_item_association
+#   SUBTYPE OF(item_identified_representation_usage);
+#   SELF\item_identified_representation_usage.definition          : draughting_model_item_definition;
+#   SELF\item_identified_representation_usage.used_representation : annotation_representation_select;
+#   SELF\item_identified_representation_usage.identified_item     : draughting_model_item_association_select;
+# END_ENTITY;
+# => see :itemIdentifiedRepresentationUsage
+sso:draughtingModelItemUsage
+	ssmeta:stepImEntityMap "draughting_model_item_association" ;
+	a owl:ObjectProperty ;
+	rdfs:subPropertyOf sso:representationItemUsage ;
+	rdfs:domain  sso:DraughtingModelItemDefinition ;
+	rdfs:range sso:DraughtingModelItemAssociationSelect ;  # either a single one, or a set or a collection / list
+	ssmeta:stepImMapAttributeOrder ( ) .
+
+# TYPE geometric_model_item = SELECT
+#   (connected_face_set,
+#    edge_loop,
+#    geometric_representation_item);
+# END_TYPE;
+sso:GeometricModelItem
+	ssmeta:stepImSelectMap "geometric_model_item" ;
+	a owl:Class , ssmeta:SelectClass ;
+	owl:unionOf (
+		rep:ConnectedFaceSet
+		rep:EdgeLoop
+		rep:GeometricRepresentationItem
+	) .
+
+# TYPE geometric_item_specific_usage_select = SELECT
+#   (shape_aspect,
+#    shape_aspect_relationship);
+# END_TYPE;
+# sso: imports rep:, therefore rep: can not refer to sso:
+sso:GeometricItemSpecificUsageSelect
+	ssmeta:stepImSelectMap "geometric_item_specific_usage_select" ;
+	a owl:Class , ssmeta:SelectClass ;
+	owl:unionOf (
+		sso:ShapeElement
+		sso:shapeElementRelationship 
+ 	) .
+
+# ENTITY geometric_item_specific_usage
+#   SUBTYPE OF (item_identified_representation_usage);
+#   SELF\item_identified_representation_usage.definition          : geometric_item_specific_usage_select;
+#   SELF\item_identified_representation_usage.used_representation : shape_model;
+#   SELF\item_identified_representation_usage.identified_item     : geometric_model_item;
+# END_ENTITY;
+sso:GeometricItemSpecificUsage
+	ssmeta:stepImEntityMap "geometric_item_specific_usage" ;
+	a owl:ObjectProperty ;
+	rdfs:subPropertyOf sso:representationItemUsage ;
+	rdfs:domain  sso:GeometricItemSpecificUsageSelect ;
+	rdfs:range sso:GeometricModelItem ;
+	ssmeta:stepImMapAttributeOrder ( ) .
+
+# ENTITY chain_based_geometric_item_specific_usage
+#   SUBTYPE OF (geometric_item_specific_usage, chain_based_item_identified_representation_usage);
+# END_ENTITY;
+sso:chainBasedGeometricItemUsage
+	ssmeta:stepImEntityMap "chain_based_geometric_item_specific_usage" ;
+	a owl:ObjectProperty ;
+	rdfs:subPropertyOf sso:chainBasedRepresentationItemUsage , sso:GeometricItemSpecificUsage ;
+	ssmeta:stepImMapAttributeOrder ( ) .
