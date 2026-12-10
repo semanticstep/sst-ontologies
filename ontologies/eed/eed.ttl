@@ -19,47 +19,47 @@
         owl:versionInfo "0.01" .
 
 
-:FunctionalDefinition
+:FunctionalDefinition    # replaced by (subtype of?) sso:ShapeFeatureDefinition
 	rdf:type owl:Class , ssmeta:MainClass ;
 	rdfs:subClassOf lci:Individual .
 
-:FunctionalDefinitionElement
+:FunctionalDefinitionElement  # replaced by sso:ShapeFeatureDefinitionElement
 	rdf:type owl:Class , ssmeta:MainClass ;
 	rdfs:subClassOf sso:Aspect .
 
-:FunctionalDefinitionTerminal
+:FunctionalDefinitionTerminal # see supertype + additionL classification
 	rdf:type owl:Class , ssmeta:MainClass ;
 	rdfs:subClassOf :FunctionalDefinitionElement .
 
-:FunctionalNetworkDefinition
+:FunctionalNetworkDefinition   # replaced by top-node in a BreakdownSystem
 	rdf:type owl:Class , ssmeta:MainClass ;
 	rdfs:subClassOf :FunctionalDefinitionElement .
 
-:FunctionalOccurrence
+:FunctionalOccurrence  # replaced sso:FunctionOccurrence
 	rdf:type owl:Class , ssmeta:MainClass ;
 	rdfs:subClassOf lci:Individual .
 
-:FunctionalOccurrenceTerminal
+:FunctionalOccurrenceTerminal # replaced by sso:OccurrenceTerminal
 	rdf:type owl:Class , ssmeta:MainClass ;
 	rdfs:subClassOf sso:Aspect .
 
 # FunctionalNode to be used for internal node
 # supports Kirchhoff's current law
-:FunctionalNode
+:FunctionalNode                     # replaced by sso:Node
 	rdf:type owl:Class , ssmeta:AbstractClass ;
 	rdfs:subClassOf :FunctionalDefinitionElement .
 
 # A FunctionalInternallNode is not visible to the outside
-:FunctionalInternallNode
+:FunctionalInternallNode  # replaced by sso:InternalNode
 	rdf:type owl:Class , ssmeta:MainClass ;
 	rdfs:subClassOf :FunctionalNode .
 
 # A FunctionalTerminalNode is a FunctionalNode that is visible to the outside by it's FunctionalDefinitionTerminal
-:FunctionalTerminalNode
+:FunctionalTerminalNode  # replaced by sso:TerminalNode
 	rdf:type owl:Class , ssmeta:MainClass ;
 	rdfs:subClassOf :FunctionalNode , :FunctionalDefinitionTerminal .
 
-:connectedTerminal
+:connectedTerminal     # to be replaced by sso:nodeConnection
 	rdf:type owl:ObjectProperty ;
 	rdfs:subPropertyOf lci:directlyConnectedTo ;
 	rdfs:domain sso:PartConnectivityDefinition ;

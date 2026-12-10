@@ -46,6 +46,8 @@ import "github.com/semanticstep/sst-ontologies"
 content, err := ontologies.FS.ReadFile("ontologies/sso/sso.ttl")
 ```
 
+Third-party files retain their original source, license, and attribution notices where present.
+
 ## Requirements
 
 - Go 1.22 or later
