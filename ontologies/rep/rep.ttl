@@ -13,6 +13,7 @@
 # Basis: ISO 10303-43 Representation structures:
 # - representation_schema.exp
 
+# missing: 108, 109, .. 505, 519, 
 # THE FOLLOWING SCHEMAS ARE SPECIALISATIONS OF THE ABOVE ISO 10303-43
 # From ISO 10303-42 Geometric and topological representation:
 # - geometry_schema.exp
@@ -33,7 +34,12 @@
 # - draughting_element_schema
 # - draughting_dimension_schema
 # From ISO 10303-105 Kinematics:  TBD
-# - ...
+# - kinematic_property_schema.exp
+# - kinematic_topology_schema.exp
+# - kinematic_structure_schema.exp
+# - kinematic_state_schema.exp
+# - kinematic_motion_representation_schema.exp
+# - kinematic_analysis_control_and_result_schema.exp
 # From ISO 10303-108 parameterization_and_constraints_for_explicit_geometric_product_models
 # - parameterization_schema
 # - explicit_constraint_schema
@@ -42,7 +48,7 @@
 # - sketch_schema
 # From ISO 10303-109 kinematic_and_geometric_constraints_for_assembly_models: TBD
 # -...
-# From ISO 10303-5xx AIC series:
+# From ISO 10303-5xx AIC series: TBD
 # - AIC 501: aic_edge_based_wireframe.exp
 # - AIC 502: aic_shell_based_wireframe.exp
 # - AIC 503 aic_geometrically_bounded_2d_wireframe.exp
@@ -126,7 +132,7 @@
 :ListOfListOfInt
  	a rdfs:Class ;
 	rdfs:subClassOf rdf:List ;
-	rdfs:label "list of INTEGER" ;
+	rdfs:label "list of list of INTEGER" ;
 	ssmeta:ofType :ListOfInt .
 
 ############################################################
@@ -430,7 +436,7 @@
 #  END_ENTITY;  
 :definitionalRepresentationRelationshipWithSameContext
 	ssmeta:stepImEntityMap "definitional_representation_relationship_with_same_context" ;
-	a owl:ObjectProperty , owl:FunctionalProperty ;
+	a owl:ObjectProperty ;
 	rdfs:subPropertyOf :definitionalRepresentationRelationship ;
 	ssmeta:stepImMapAttributeOrder (  ) .
 
@@ -457,11 +463,9 @@
 :transformationOperator
 	ssmeta:stepImAttributeMap "representation_relationship_with_transformation.transformation_operator" ;
 	a            owl:ObjectProperty ;
-	rdfs:domain [a owl:Restriction ;
-		owl:onProperty rdfs:subPropertyOf ;
-		owl:hasValue :representationRelationshipWithTransformation] ;
+	rdfs:domain rdf:Statement ; # with predicate of type :representationRelationshipWithTransformation
 	rdfs:range :TransformationSelect .
-	
+
 :shapeRepresentationRelationshipWithTransformation
 	ssmeta:stepDmMap "GeneralGeometricRepresentationRelationship" ;
 	a owl:ObjectProperty ;
@@ -485,13 +489,14 @@
 #  TYPE transformation = SELECT
 #    (item_defined_transformation,
 #     functionally_defined_transformation,
+#     list_item_defined_transformation,
 #     set_item_defined_transformation); => skip this type, use instead several :transformationOperator properties
 #  END_TYPE;
-:TransformationSelect  
+:TransformationSelect
 	ssmeta:stepImSelectMap "transformation" ;
-	a owl:Class , ssmeta:SelectClass .
-#	owl:unionOf  ( :temDefinedTransformation :FunctionallyDefinedTransformation ) .
-#  item_defined_transformation is not a class, can't use in union 	
+	a owl:Class , ssmeta:SelectClass ;
+	owl:unionOf  ( rdf:Statement :FunctionallyDefinedTransformation ) .
+#  in case of rdf:Statement the predicate must be of type :itemDefinedTransformation
 
 
 #  ENTITY item_defined_transformation;
@@ -506,6 +511,11 @@
 	rdfs:domain  :RepresentationItem ;
 	rdfs:range :RepresentationItem ;
 	ssmeta:stepImMapAttributeOrder ( rdfs:label rdfs:comment rdfs:range rdfs:domain ) .
+:ItemDefinedTransformationStatement
+	a owl:Class , ssmeta:MainClass ;
+	rdfs:subClassOf rdf:Statement ;
+	owl:onProperty rdf:predicate ; 
+	owl:hasValue :itemDefinedTransformation . 
 
 #  ENTITY functionally_defined_transformation;
 #    name        : label;         => rdfs:label
@@ -590,6 +600,8 @@
 #    SUBTYPE OF (representation_item);
 #      mapping_source : representation_map;    => :mappingSource
 #      mapping_target : representation_item;   => :mappingTarget
+#      mapping_parameters : LIST ....  # New SST extension, not available in STEP => :mappingParameter
+#      mapping_items : SET representation_item # new; these items are placed relative to the source representation
 #    WHERE
 #      WR1: acyclic_mapped_representation(SELF);
 #  END_ENTITY;
@@ -613,9 +625,39 @@
 	rdfs:domain  :MappedItem ;
 	rdfs:range :RepresentationItem .
 
+# rep:ParameterDefinitionIdentification relates a rep:ParameterValueAssignment to a rep:MappedItem
+# for the purpose of assigning parameter values to the called out rep:RepresentationMap.
+# IP: rep:ParameterValueAssignment for a rep:MappedItem shall not overlap in their functionality; 
+# the same target object shall not be modified more than once;
+# otherwise this would result into several modifications of the same object and it would not be clear how they relate to each other.
+:mappingParameter
+	a owl:ObjectProperty , owl:FunctionalProperty ;
+	rdfs:domain  :MappedItem ;
+	rdfs:range :ParameterValueAssignment . 
+
+:mappingItem
+	a owl:ObjectProperty , owl:FunctionalProperty ;
+	rdfs:domain  :MappedItem ;
+	rdfs:range :RepresentationItem .
+
+# a rep:ParameterValueAssignment contains a rdfs:label for the identification and a rdfs:ParameterValue for the assignedValue.
+:ParameterValueAssignment
+	a           owl:Class , ssmeta:MainClass .
+
+:assignedValue
+	a owl:ObjectProperty , owl:FunctionalProperty ;
+	rdfs:domain  :ParameterValueAssignment ;
+	rdfs:range :ParameterValue .
+
+:ParameterValue
+	a owl:Class , ssmeta:SelectClass ;
+	owl:unionOf ( xsd:string xsd:int xsd:double :RepresentationItem ) .
+
+
 #  ENTITY representation_map;
 #      mapping_origin        : representation_item;  => :mappingOrigin
 #      mapped_representation : representation;       => :mappedRepresentation
+#      mapped_parameters : SET[0:?] :mappedParameter # New SST extension, not available in STEP => :mappedParameter
 #    INVERSE
 #      map_usage : SET[1:?] OF mapped_item FOR mapping_source;
 #    WHERE
@@ -642,6 +684,35 @@
 	ssmeta:stepImAttributeMap "representation_map.map_usage" ;
 	a owl:ObjectProperty ;
 	owl:inverseOf  :mappingSource .
+
+# rep:mappedParameter allows to associate a ParameterDefinitionIdentification to the rep:Representation of a rep:RepresentationMap
+# for the purpose of modifying the items of the representation when used by another representation via rep:MappedItem.
+:mappedParameter
+	ssmeta:stepImAttributeMap "representation_map.mapped_representation" ;
+	a            owl:ObjectProperty , owl:FunctionalProperty ;
+	rdfs:domain  :RepresentationMap ;
+	rdfs:range :ParameterDefinitionIdentification .
+
+# a rep:ParameterDefinitionIdentification is the identification of a rep:mappedParameter value of a rep:RepresentationMap 
+# that is either a literal of a rdf:Statement or a rep:RepresentationItem
+# that might be overriden by the value of a corresponding rep:mappingParameter of a rep:MappedItem.
+:ParameterDefinitionIdentification
+	a owl:Class , ssmeta:MainClass .
+
+# rep:assignedRepItemTarget relates an rep:RepresentationItem to a rep:ParameterDefinitionIdentification
+# for the purpose to replace this RepresentationItem by another one.
+# Example: the original CartesianPoint is repaced by another one with different coordinates.
+:assignedRepItemTarget
+	a owl:ObjectProperty ;
+	rdfs:domain  :ParameterDefinitionIdentification ;
+	rdfs:range :RepresentationItem .
+
+# rep:assignedTripleObjectTarget relates a rdf:Statement to a rep:ParameterDefinitionIdentification
+# for the purpose of replacing the object of the Statement by another value.
+:assignedTripleObjectTarget
+	a owl:ObjectProperty ;
+	rdfs:domain  :ParameterDefinitionIdentification ;
+	rdfs:range rdf:Statement .
 
 #  ENTITY representation_item_relationship;
 #    name : label;                    => rdfs:label
@@ -742,8 +813,6 @@
 ############################################################
 # from geometry_schema.exp
 ############################################################
-
-# :ParameterValue  rdfs:subClassOf :TrimmingSelect .
 
 # TYPE axis2_placement = SELECT
 #    (axis2_placement_2d, 
@@ -968,10 +1037,7 @@
 #    (cartesian_point, 
 #     parameter_value);
 # END_TYPE; 
-:TrimmingSelect
-	ssmeta:stepImSelectMap "trimming_select" ;
-	a owl:Class , ssmeta:SelectClass .
-#  	owl:unionOf  ( :CartesianPoint :ParameterValue )   !!!!! mixed select !!!!!!!!!!!!
+# use :trim1/2 or :trim1/2Parameter instead
 
 # (* isogeometry TYPE additions *)
 # TYPE locally_refined_spline_type_enum = ENUMERATION OF 
@@ -1063,6 +1129,15 @@
 	] .
 #	ssmeta:stepImMapAttributeOrder (  ) .  # not available in IM
 
+:ImageRepresentation
+	rdfs:label "ImageRepresentation" ; 
+	rdfs:subClassOf :GeometricRepresentation .
+
+:representedImage
+	a owl:ObjectProperty , owl:FunctionalProperty ;
+	rdfs:domain  :ImageRepresentation ;
+	rdfs:range rdfs:Resource . # prefarably to use urn:sha256: with hexadecimal encoding of the image SHA256
+
 # ENTITY geometric_representation_item
 #   SUPERTYPE OF (ONEOF (point,
 #                        direction,
@@ -1135,7 +1210,7 @@
 :CartesianPoint
 	ssmeta:stepImEntityMap "cartesian_point" ;
 	a owl:Class , ssmeta:MainClass , sh:NodeShape ;
-	rdfs:subClassOf :TrimmingSelect , :Point ;
+	rdfs:subClassOf :Point ;
 	ssmeta:stepImMapAttributeOrder ( :coordinates ) ;
 	sh:closed true ;
 	sh:ignoredProperties (rdf:type) ;
@@ -1316,7 +1391,7 @@
 # ENTITY point_replica
 #   SUBTYPE OF (point);
 #   parent_pt : point;                                     => :parentPt
-#   transformation : cartesian_transformation_operator;    => :transformation
+#   transformation : cartesian_transformation_operator;    => :transformationProp
 # WHERE
 #   WR1: transformation.dim = parent_pt.dim;
 #   WR2: acyclic_point_replica (SELF,parent_pt);
@@ -1325,7 +1400,7 @@
 	ssmeta:stepImEntityMap "point_replica" ;
 	a owl:Class , ssmeta:MainClass ;
 	rdfs:subClassOf :Point ;
-	ssmeta:stepImMapAttributeOrder ( :parentPt :transformation ) .
+	ssmeta:stepImMapAttributeOrder ( :parentPt :transformationProp ) .
 
 :parentPt
 	ssmeta:stepImAttributeMap "point_replica.parent_pt" ;
@@ -1334,7 +1409,7 @@
 	rdfs:domain  :PointReplica ;
 	rdfs:range :Point .
 
-:transformation
+:transformationProp
 	ssmeta:stepImAttributeMap "point_replica.transformation" ,
 									 "curve_replica.transformation" ,
 									 "surface_replica.transformation" ,
@@ -1549,7 +1624,8 @@
 :CartesianTransformationOperator
 	ssmeta:stepImEntityMap "cartesian_transformation_operator" ;
 	a owl:Class , ssmeta:MainClass ;
-	owl:unionOf  ( :GeometricRepresentationItem :FunctionallyDefinedTransformation ) ;
+	rdfs:subClassOf :GeometricRepresentationItem , :FunctionallyDefinedTransformation ;
+	ssmeta:stepImMapSupertypeOrder ( :GeometricRepresentationItem :FunctionallyDefinedTransformation ) ;
 	ssmeta:stepImMapAttributeOrder ( :axis1 :axis2 :localOrigin :scale ) .
 
 :axis1
@@ -2211,8 +2287,8 @@
 # ENTITY trimmed_curve
 #   SUBTYPE OF (bounded_curve);
 #   basis_curve : curve;                       => :basisCurve
-#   trim_1 : SET[1:2] OF trimming_select;      => :trim1
-#   trim_2 : SET[1:2] OF trimming_select;      => :trim2
+#   trim_1 : SET[1:2] OF trimming_select;      => :trim1 or :trim1Parameter
+#   trim_2 : SET[1:2] OF trimming_select;      => :trim2 or :trim2Parameter
 #   sense_agreement : BOOLEAN;                 => :senseAgreement, OPTIONAL for SST, default = TRUE
 #   master_representation : trimming_preference;  => :trimmingMasterRepresentation, OPTIONAL for SST, default TrimmingPreference_Unspecified
 # WHERE
@@ -2225,8 +2301,8 @@
 	rdfs:subClassOf :BoundedCurve ;
 	ssmeta:stepImMapAttributeOrder ( 
 		:basisCurve 
-		:trim1 
-		:trim2 
+		:trim1   # or :trim1Parameter; note that STEP has a SET here
+		:trim2   # or :trim2Parameter; note that STEP has a SET here
 		:senseAgreement 
 		:trimmingMasterRepresentation ) .
 
@@ -2244,14 +2320,26 @@
 	a owl:ObjectProperty , owl:FunctionalProperty ;
 	rdfs:subPropertyOf :interRepItemUsage ;
 	rdfs:domain  :TrimmedCurve ;
-	rdfs:range :TrimmingSelect .
+	rdfs:range :CartesianPoint .
+
+:trim1Parameter
+	ssmeta:stepImAttributeMap "trim_1" ;
+	a owl:DatatypeProperty , owl:FunctionalProperty ;
+	rdfs:domain  :TrimmedCurve ;
+	rdfs:range xsd:double .
 
 :trim2
 	ssmeta:stepImAttributeMap "trim_2" ;
 	a owl:ObjectProperty , owl:FunctionalProperty ;
 	rdfs:subPropertyOf :interRepItemUsage ;
 	rdfs:domain  :TrimmedCurve ;
-	rdfs:range :TrimmingSelect .
+	rdfs:range :CartesianPoint .
+
+:trim2Parameter
+	ssmeta:stepImAttributeMap "trim_2" ;
+	a owl:DatatypeProperty , owl:FunctionalProperty ;
+	rdfs:domain  :TrimmedCurve ;
+	rdfs:range xsd:double .
 
 :senseAgreement
 	ssmeta:stepImAttributeMap "sense_agreement" ;
@@ -2288,10 +2376,8 @@
 	ssmeta:stepImAttributeMap "segments" ;
 	a owl:ObjectProperty , owl:FunctionalProperty ;
 	rdfs:subPropertyOf :interRepItemUsage ;
-	rdfs:domain [ a            owl:Class ;
-                       owl:unionOf  ( :CompositeCurve :RectangularCompositeSurface )
-                     ] ;
-	rdfs:range :SurfacePatch , :CompositeCurveSegment .
+	rdfs:domain :CompositeCurve ;
+	rdfs:range :ListOfCompositeCurveSegments .
 
 # ENTITY composite_curve_segment
 #   SUBTYPE OF (founded_item);
@@ -2311,6 +2397,11 @@
 		:transition 
 		:sameSense 
 		:parentCurve ) .
+:ListOfCompositeCurveSegments
+ 	a rdfs:Class ;
+	rdfs:subClassOf rdf:List ;
+	rdfs:label "list of CompositeCurveSegment" ;
+	ssmeta:ofType :CompositeCurveSegment .
 
 :transition
 	ssmeta:stepImAttributeMap "transition" ;
@@ -2318,12 +2409,6 @@
 	rdfs:subPropertyOf :interRepItemUsage ;
 	rdfs:domain  :CompositeCurveSegment ;
 	rdfs:range :TransitionCode .
-
-:usingCurves
-	ssmeta:stepImAttributeMap "using_curves" ;
-	a owl:ObjectProperty , owl:FunctionalProperty ;
-	rdfs:subPropertyOf :interRepItemUsage ;
-	owl:inverseOf :segments .
 
 :sameSense
 	ssmeta:stepImAttributeMap "same_sense" ;
@@ -2406,7 +2491,7 @@
 	ssmeta:stepImEntityMap "surface_curve" ;
 	a owl:Class , ssmeta:MainClass ;
 	rdfs:subClassOf :CurveOnSurface , :Curve ;
-	ssmeta:stepImMapAttributeOrder (  ) .
+	ssmeta:stepImMapAttributeOrder ( :curve3d :associatedGeometry :masterRepresentation ) .
 
 :curve3d
 	ssmeta:stepImAttributeMap "curve_3d" ;
@@ -2528,7 +2613,7 @@
 # ENTITY curve_replica
 #   SUBTYPE OF (curve);
 #   parent_curve : curve;
-#   transformation : cartesian_transformation_operator;
+#   transformation : cartesian_transformation_operator; => :transformationProp
 # WHERE
 #   WR1: transformation.dim = parent_curve.dim;
 #   WR2: acyclic_curve_replica (SELF, parent_curve);
@@ -2539,7 +2624,7 @@
 	rdfs:subClassOf :Curve ;
 	ssmeta:stepImMapAttributeOrder ( 
 		:parentCurve 
-		:transformation ) .
+		:transformationProp ) .
 
 # ENTITY surface
 #   SUPERTYPE OF (ONEOF (elementary_surface,
@@ -3076,7 +3161,7 @@
 	rdfs:domain [ a            owl:Class ;
                        owl:unionOf  ( :LocallyRefinedSplineCurve :LocallyRefinedSplineSurface :LocallyRefinedSplineVolume )
                      ] ;
-	rdfs:range xsd:double .
+	rdfs:range :ListOfDouble .
 
 :linearlyIndependent
 	ssmeta:stepImAttributeMap "linearly_independent" ;
@@ -3248,14 +3333,6 @@
 	rdfs:domain  :RectangularCompositeSurface ;
 	rdfs:range :ListOfListOfSurfacePatch .
 
-# :usingSurfaces
-#	ssmeta:stepImMap "" ;
-#	a owl:ObjectProperty , owl:FunctionalProperty ;
-#	rdfs:subPropertyOf :interRepItemUsage ;
-#         rdfs:domain    :SurfacePatch ;
-#         rdfs:range     :RectangularCompositeSurface ;
-#         owl:inverseOf  :segments .
-
 # ENTITY surface_patch
 #   SUBTYPE OF (founded_item);
 #   parent_surface : bounded_surface;
@@ -3278,6 +3355,17 @@
 		:vTransition
 		:uSense
 		:vSense ) .
+:ListOfSurfacePatch
+ 	a rdfs:Class ;
+	rdfs:subClassOf rdf:List ;
+	rdfs:label "list of surface_patch" ;
+	ssmeta:ofType :SurfacePatch .
+:ListOfListOfSurfacePatch
+ 	a rdfs:Class ;
+	rdfs:subClassOf rdf:List ;
+	rdfs:label "list of list of surface_patch" ;
+	ssmeta:ofType :ListOfSurfacePatch .
+
 
 :parentSurface
 	ssmeta:stepImAttributeMap "parent_surface" ;
@@ -3313,18 +3401,6 @@
 	a owl:DatatypeProperty , owl:FunctionalProperty ;
 	rdfs:domain  :SurfacePatch ;
 	rdfs:range xsd:boolean .
-
-:ListOfSurfacePatch
- 	a rdfs:Class ;
-	rdfs:subClassOf rdf:List ;
-	rdfs:label "list of surface_patch" ;
-	ssmeta:ofType :SurfacePatch .
-
-:ListOfListOfSurfacePatch
- 	a rdfs:Class ;
-	rdfs:subClassOf rdf:List ;
-	rdfs:label "list of list of surface_patch" ;
-	ssmeta:ofType :ListOfSurfacePatch .
 
 # ENTITY offset_surface
 #   SUBTYPE OF (surface);
@@ -3362,7 +3438,7 @@
 # ENTITY surface_replica
 #   SUBTYPE OF (surface);
 #   parent_surface : surface;
-#   transformation : cartesian_transformation_operator_3d;
+#   transformation : cartesian_transformation_operator_3d; => :transformationProp
 # WHERE
 #   WR1: acyclic_surface_replica(SELF, parent_surface);
 # END_ENTITY;
@@ -3372,7 +3448,7 @@
 	rdfs:subClassOf :Surface ;
 	ssmeta:stepImMapAttributeOrder ( 
 		:parentSurface
-		:transformation ) .
+		:transformationProp ) .
 
 # ENTITY volume
 #   SUPERTYPE OF (ONEOF (block_volume,
@@ -3757,14 +3833,13 @@
 	ssmeta:stepImAttributeMap "w_multiplicities" ;
 	a owl:DatatypeProperty , owl:FunctionalProperty ;
 	rdfs:domain  :BSplineVolumeWithKnots ;
-	rdfs:range xsd:int .
+	rdfs:range :ListOfInt .
 
 :wKnots
 	ssmeta:stepImAttributeMap "w_knots" ;
-	a owl:ObjectProperty , owl:FunctionalProperty ;
-	rdfs:subPropertyOf :interRepItemUsage ;
+	a owl:DatatypeProperty , owl:FunctionalProperty ;
 	rdfs:domain  :BSplineVolumeWithKnots ;
-	rdfs:range :SplineKnotValues , xsd:double . # ParamterValue
+	rdfs:range :ListOfDouble .
 
 # ENTITY bezier_volume
 #   SUBTYPE OF (b_spline_volume);
@@ -4006,7 +4081,7 @@
 
 :cfsFaces
 	ssmeta:stepImAttributeMap "cfs_faces" ;
-	a owl:ObjectProperty , owl:FunctionalProperty ;
+	a owl:ObjectProperty ;
 	rdfs:subPropertyOf :interRepItemUsage ;
 	rdfs:domain  :ConnectedFaceSet ;
 	rdfs:range :Face .
@@ -4168,7 +4243,7 @@
 
 :bounds1
 	ssmeta:stepImAttributeMap "bounds" ;
-	a owl:ObjectProperty , owl:FunctionalProperty ;
+	a owl:ObjectProperty ;
 	rdfs:subPropertyOf :interRepItemUsage ;
 	rdfs:domain  :Face ;
 	rdfs:range :FaceBound .
@@ -5802,7 +5877,7 @@
 # ENTITY solid_replica
 #   SUBTYPE OF (solid_model);
 #   parent_solid : solid_model;
-#   transformation : cartesian_transformation_operator_3d;
+#   transformation : cartesian_transformation_operator_3d; => :transformationProp
 # WHERE
 #   WR1: acyclic_solid_replica(SELF, parent_solid);
 #   WR2: parent_solid\geometric_representation_item.dim = 3;
@@ -5813,7 +5888,7 @@
 	rdfs:subClassOf :SolidModel ;
 	ssmeta:stepImMapAttributeOrder ( 
 		:parentSolid
-		:transformation ) .
+		:transformationProp ) .
 
 :parentSolid
 	ssmeta:stepImAttributeMap "parent_solid" ;
@@ -5909,7 +5984,7 @@
 
 :element
 	ssmeta:stepImAttributeMap "elements" ;
-	a owl:ObjectProperty , owl:FunctionalProperty ;
+	a owl:ObjectProperty ;
 	rdfs:subPropertyOf :interRepItemUsage ;
 	rdfs:domain  :GeometricSet ;
 	rdfs:range :GeometricSetSelect .
@@ -5962,7 +6037,7 @@
 # ENTITY geometric_set_replica
 #   SUBTYPE OF (geometric_set);
 #   parent_set : geometric_set;
-#   transformation : cartesian_transformation_operator;
+#   transformation : cartesian_transformation_operator; => :transformationProp
 # DERIVE
 #   SELF\geometric_set.elements : SET[1:?] OF geometric_set_select := build_transformed_set(transformation, parent_set);
 # WHERE
@@ -5974,7 +6049,7 @@
 	rdfs:subClassOf :GeometricSet ;
 	ssmeta:stepImMapAttributeOrder ( 
 		:parentSet
-		:transformation ) .
+		:transformationProp ) .
 
 :parentSet
 	ssmeta:stepImAttributeMap "parent_set" ;
@@ -6130,7 +6205,7 @@
 #                        cubic_bezier_tessellated_edge))
 #   SUBTYPE OF (tessellated_structured_item);
 #   coordinates : coordinates_list; => :coordinatesAsList
-#   geometric_link : OPTIONAL edge_or_curve;
+#   geometric_link : OPTIONAL edge_or_curve; # => :geometricLink_EdgeOrCurve
 #   line_strip : LIST[2:?] OF INTEGER;
 # END_ENTITY;
 :TessellatedEdge
@@ -6139,7 +6214,7 @@
 	rdfs:subClassOf :TessellatedEdgeOrVertex , :TessellatedStructuredItem ;
 	ssmeta:stepImMapAttributeOrder ( 
 		:coordinatesAsList
-		:geometricLink
+		:geometricLink_EdgeOrCurve
 		:lineStrip
 	 ) .
 
@@ -6152,20 +6227,18 @@
                      ] ;
 	rdfs:range :CoordinatesList .
 
-:geometricLink
-	ssmeta:stepImAttributeMap "line_strip" ;
+:geometricLink_EdgeOrCurve
+	ssmeta:stepImAttributeMap "tessellated_edge.geometric_link" ;
 	a owl:ObjectProperty , owl:FunctionalProperty ;
 	rdfs:subPropertyOf :interRepItemUsage ;
-	rdfs:domain [ a            owl:Class ;
-                       owl:unionOf  ( :TessellatedEdge :TessellatedFace :TessellatedSolid )
-                     ] ;
-	rdfs:range :ManifoldSolidBrep , :FaceOrSurface , :EdgeOrCurve .
+	rdfs:domain :TessellatedEdge ;
+	rdfs:range :EdgeOrCurve .
 
 :lineStrip
 	ssmeta:stepImAttributeMap "line_strip" ;
 	a owl:DatatypeProperty , owl:FunctionalProperty ;
 	rdfs:domain  :TessellatedEdge ;
-	rdfs:range xsd:int .
+	rdfs:range :ListOfInt .
 
 # ENTITY tessellated_connecting_edge
 #   SUBTYPE OF (tessellated_edge);
@@ -6222,13 +6295,13 @@
 	ssmeta:stepImAttributeMap "line_strip_face1" ;
 	a owl:DatatypeProperty , owl:FunctionalProperty ;
 	rdfs:domain  :TessellatedConnectingEdge ;
-	rdfs:range xsd:int .
+	rdfs:range :ListOfInt .
 
 :lineStripFace2
 	ssmeta:stepImAttributeMap "line_strip_face2" ;
 	a owl:DatatypeProperty , owl:FunctionalProperty ;
 	rdfs:domain  :TessellatedConnectingEdge ;
-	rdfs:range xsd:int .
+	rdfs:range :ListOfInt .
 
 # ENTITY cubic_bezier_tessellated_edge
 #   SUBTYPE OF (tessellated_edge);
@@ -6263,7 +6336,7 @@
 #   coordinates : coordinates_list; => :coordinatesAsList
 #   pnmax : INTEGER;
 #   normals : LIST[0:?] OF LIST[3:3] OF REAL;
-#   geometric_link : OPTIONAL face_or_surface;
+#   geometric_link : OPTIONAL face_or_surface; # => :geometricLink_FaceOrSurface
 # WHERE
 #   WR1: ((SIZEOF(normals) = 0) OR (SIZEOF(normals) = 1) OR (SIZEOF(normals) = pnmax));
 # END_ENTITY;
@@ -6275,7 +6348,7 @@
 		:coordinatesAsList
 		:pnmax
 		:normals2
-		:geometricLink ) .
+		:geometricLink_FaceOrSurface ) .
 
 :pnmax
 	ssmeta:stepImAttributeMap "pnmax" ;
@@ -6292,6 +6365,12 @@
                        owl:unionOf  ( :TessellatedFace :TessellatedSurfaceSet )
                      ] ;
 	rdfs:range :ListOfListOfDouble .
+
+:geometricLink_FaceOrSurface
+	ssmeta:stepImAttributeMap "tessellated_face.geometric_link" ;
+	a owl:ObjectProperty , owl:FunctionalProperty ;
+	rdfs:domain :TessellatedFace ;
+	rdfs:range :FaceOrSurface .
 
 # ENTITY triangulated_face
 #   SUBTYPE OF (tessellated_face);
@@ -6340,7 +6419,7 @@
 	a owl:Class , ssmeta:MainClass ;
 	rdfs:subClassOf :TessellatedFace ;
 	ssmeta:stepImMapAttributeOrder ( 
-		:triangles1
+		:pnindex
 		:triangleStrips
 		:triangleFans ) .
 
@@ -6376,18 +6455,18 @@
 	ssmeta:stepImAttributeMap "ctriangles" ;
 	a owl:DatatypeProperty , owl:FunctionalProperty ;
 	rdfs:domain  :CubicBezierTriangulatedFace ;
-	rdfs:range xsd:int .
+	rdfs:range :ListOfListOfInt .
 
 # ENTITY tessellated_solid
 #   SUBTYPE OF (tessellated_item);
 #   items : SET[1:?] OF tessellated_structured_item;
-#   geometric_link : OPTIONAL manifold_solid_brep;
+#   geometric_link : OPTIONAL manifold_solid_brep; # => :geometricLink_ManifoldSolidBrep
 # END_ENTITY;
 :TessellatedSolid
 	ssmeta:stepImEntityMap "tessellated_solid" ;
 	a owl:Class , ssmeta:MainClass ;
 	rdfs:subClassOf :TessellatedItem ;
-	ssmeta:stepImMapAttributeOrder ( :item1 ) .
+	ssmeta:stepImMapAttributeOrder ( :item1 :geometricLink_ManifoldSolidBrep ) .
 
 :item1
 	ssmeta:stepImAttributeMap "items" ;
@@ -6397,6 +6476,13 @@
                        owl:unionOf  ( :TessellatedSolid :TessellatedShell :TessellatedWire )
                      ] ;
 	rdfs:range :TessellatedStructuredItem .
+
+:geometricLink_ManifoldSolidBrep
+	ssmeta:stepImAttributeMap "tessellated_solid.geometric_link" ;
+	a owl:ObjectProperty , owl:FunctionalProperty ;
+	rdfs:subPropertyOf :interRepItemUsage ;
+	rdfs:domain :TessellatedSolid ;
+	rdfs:range :ManifoldSolidBrep .
 
 # ENTITY tessellated_shell
 #   SUBTYPE OF (tessellated_item);
@@ -6521,7 +6607,7 @@
 
 :children
 	ssmeta:stepImAttributeMap "children" ;
-	a owl:ObjectProperty , owl:FunctionalProperty ;
+	a owl:ObjectProperty ;
 	rdfs:subPropertyOf :interRepItemUsage ;
 	rdfs:domain  :TessellatedGeometricSet ;
 	rdfs:range :TessellatedItem .
@@ -6544,7 +6630,7 @@
 	ssmeta:stepImAttributeMap "point_list" ;
 	a owl:DatatypeProperty , owl:FunctionalProperty ;
 	rdfs:domain  :TessellatedPointSet ;
-	rdfs:range xsd:int .
+	rdfs:range :ListOfInt .
 
 
 
@@ -6599,7 +6685,7 @@
 	ssmeta:stepImAttributeMap "point_coordinates" ;
 	a owl:DatatypeProperty , owl:FunctionalProperty ;
 	rdfs:domain  :PointCloudDataset ;
-	rdfs:range xsd:double .
+	rdfs:range :ListOfListOfDouble .
 
 # ENTITY point_cloud_dataset_with_normals
 #     SUBTYPE OF (point_cloud_dataset);
@@ -6617,7 +6703,7 @@
 	ssmeta:stepImAttributeMap "normals" ;
 	a owl:DatatypeProperty , owl:FunctionalProperty ;
 	rdfs:domain  :PointCloudDatasetWithNormals ;
-	rdfs:range xsd:double .
+	rdfs:range :ListOfListOfDouble .
 
 # ENTITY point_cloud_dataset_with_colours
 #     SUBTYPE OF (point_cloud_dataset);
@@ -6635,7 +6721,7 @@
 	ssmeta:stepImAttributeMap "colour_indices" ;
 	a owl:DatatypeProperty , owl:FunctionalProperty ;
 	rdfs:domain  :PointCloudDatasetWithColours ;
-	rdfs:range xsd:int .
+	rdfs:range :ListOfListOfInt .
 
 # ENTITY point_cloud_dataset_with_intensities
 #     SUBTYPE OF (point_cloud_dataset);
@@ -6653,7 +6739,7 @@
 	ssmeta:stepImAttributeMap "intensities" ;
 	a owl:DatatypeProperty , owl:FunctionalProperty ;
 	rdfs:domain  :PointCloudDatasetWithIntensities ;
-	rdfs:range xsd:double .
+	rdfs:range :ListOfDouble .
 
 # ENTITY point_cloud_superdataset
 #     SUBTYPE OF (scanned_data_item);
@@ -6707,7 +6793,7 @@
 	ssmeta:stepImAttributeMap "triangles" ;
 	a owl:DatatypeProperty , owl:FunctionalProperty ;
 	rdfs:domain  :TriangulatedPointCloudDataset ;
-	rdfs:range xsd:int .
+	rdfs:range :ListOfListOfInt .
 
 # ENTITY scan_3d_model
 # SUBTYPE OF (scanned_data_item);
@@ -7875,6 +7961,12 @@
 	a owl:Class , ssmeta:MainClass ;
 	rdfs:subClassOf :GeometricRepresentationItem ;
 	ssmeta:stepImMapAttributeOrder (  ) .
+
+:curveSegmentSetMember
+	ssmeta:stepImAttributeMap "curve_segment_set.segments" ;
+	a owl:ObjectProperty ;
+	rdfs:domain  :CurveSegmentSet ;
+	rdfs:range :CompositeCurveSegment .
 
 # ENTITY curve_smoothness_geometric_constraint
 #   SUBTYPE OF (explicit_geometric_constraint);
@@ -9195,10 +9287,10 @@
 :PresentationLayerAssignment
 	ssmeta:stepImEntityMap "presentation_layer_assignment" ;
 	a owl:Class , ssmeta:MainClass ;
-	ssmeta:stepImMapAttributeOrder ( rdfs:label rdfs:comment :assignedItems ) .
-:assignedItems
+	ssmeta:stepImMapAttributeOrder ( rdfs:label rdfs:comment :assignedItem ) .
+:assignedItem
 	ssmeta:stepImAttributeMap "presentation_layer_assignment.assigned_items" ;
-	a owl:ObjectProperty , owl:FunctionalProperty ;
+	a owl:ObjectProperty ;
 	rdfs:domain  :PresentationLayerAssignment ;
 	rdfs:range :LayeredItem .
 
@@ -9237,6 +9329,11 @@
 	a owl:Class , ssmeta:MainClass ;
 	rdfs:subClassOf :Representation ;
 	ssmeta:stepImMapAttributeOrder ( ) .
+:ListOfPresentationRepresentation
+ 	a rdfs:Class ;
+	rdfs:subClassOf rdf:List ;
+	rdfs:label "list of presentation_representation" ;
+	ssmeta:ofType :PresentationRepresentation .
 
 # ENTITY presentation_representation_relationship
 #   SUBTYPE OF (representation_relationship_with_transformation);
@@ -9416,7 +9513,7 @@
 		:viewWindow ) .
 :projectionType
 	ssmeta:stepImAttributeMap "projection_type" ;
-	a owl:DatatypeProperty , owl:FunctionalProperty ;
+	a owl:ObjectProperty , owl:FunctionalProperty ;
 	rdfs:domain  :ViewVolume ;
 	rdfs:range :CentralOrParallel .
 :projectionPoint
@@ -9636,12 +9733,17 @@
 	ssmeta:stepImEntityMap "annotation_fill_area" ;
 	a owl:Class , ssmeta:MainClass ;
 	rdfs:subClassOf :GeometricRepresentationItem ;
-	ssmeta:stepImMapAttributeOrder ( ) .
+	ssmeta:stepImMapAttributeOrder ( :annotationFillAreaBoundary ) .
 :ListOfAnnotationFillArea
  	a rdfs:Class ;
 	rdfs:subClassOf rdf:List ;
 	rdfs:label "list of annotation_fill_area" ;
 	ssmeta:ofType :AnnotationFillArea .
+:annotationFillAreaBoundary
+	ssmeta:stepImAttributeMap "annotation_fill_area.boundary" ;
+	a owl:ObjectProperty ;
+	rdfs:domain :AnnotationFillArea ;
+	rdfs:range :Curve .	
 
 # ENTITY annotation_fill_area_occurrence
 #   SUBTYPE OF (annotation_occurrence);
@@ -9961,7 +10063,8 @@
 	a owl:Class , ssmeta:SelectClass ;
 	owl:unionOf ( :SchematicNode :SchematicPort :SchematicPortReference ) .
 
-# A SchematicNode is a VertesPoint where a SchematicConnection can start or end from any direction
+# A SchematicNode is a VertesPoint where a SchematicConnection can start or end from any direction.
+# Example is the common point of a T connection where three schematicConnections join each other
 # ENTITY schematic_node
 #   SUBTYPE OF (vertex_point);
 #   SELF\vertex_geometry : cartesian_point ; // the point where a circle or "thick" dot is drawn
@@ -9970,7 +10073,7 @@
 	a owl:Class , ssmeta:MainClass ;
 	rdfs:subClassOf :VertexPoint , :GeometricRepresentationItem .
 
-# A SchematicPort is a Vertes and MappedItem where a SchematicConnection can start or end from a specific direction
+# A SchematicPort is a Vertex and MappedItem where a SchematicConnection can start or end from a specific direction
 # ENTITY schematic_port
 #   ABSTRACT SUPERTYPE OF (ONEOF ExternalSchematicPort, InterPageConnector, IntraPageConnector)
 #   SUBTYPE OF (vertex, geometric_representation_item, mapped_item);
@@ -10013,10 +10116,11 @@
 	a owl:Class , ssmeta:MainClass ;
 	rdfs:subClassOf :IntraPageConnector .
 
-# schematic_port_reference is a vertex and geometric_representation_item that represents the usage of a SchematicPort inside the target of a MappedSymbol.
+# A schematic_port_reference is a vertex and geometric_representation_item that represents the usage of a SchematicPort 
+# inside the target of a MappedSymbol or a nested MappedSymbol.
 # ENTITY schematic_port_reference
 #   SUBTYPE OF (vertex, geometric_representation_item);
-#   reference_chain : LIST[1:*] mapped_item ; # => referenceChain; last item must be a SchematicPort, all others must be 
+#   reference_chain : LIST[2:*] mapped_item ; # => last item must be a SchematicPort, all others must be MappedSymbol; e.g. the first one.
 # END_ENTITY; 
 :SchematicPortReference
 	a owl:Class , ssmeta:MainClass ;
@@ -10026,22 +10130,23 @@
 	a owl:ObjectProperty , owl:FunctionalProperty ;
 #	rdfs:subPropertyOf lci:hasPart ;
 	rdfs:domain  :SchematicPortReference ;
-	rdfs:range :ListOfMappedSymbol .
+	rdfs:range :ListOfMappedItem .
 
-:ListOfMappedSymbol
+:ListOfMappedItem
  	a rdfs:Class ;
 	rdfs:subClassOf rdf:List ; # so this is a collection
-	rdfs:label "list of MappedSymbol" ;
-	ssmeta:ofType :MappedSymbol .
-# TBD: extended for :SchematicPort 
+	rdfs:label "list of MappedItem" ;
+	ssmeta:ofType :MappedItem .
 
 # NOT IN STEP, see EDIF, ENTITY schematic_symbol_port_representation_template
 :SchematicPortRepresentation
 	a owl:Class , ssmeta:MainClass ;
 	rdfs:subClassOf :SymbolRepresentation .
 
-# A schematic_connection represents a line/curve on the drawing that is connecting 2 things
+# A schematic_connection represents a line/curve on the drawing that is connecting 2 :SchematicNodeOrPort
 #   this is not part of ISO 10303
+
+# Restrictions to be done for the range of :edgeStart and :edgeEnd
 # ENTITY schematic_connection
 #   SUBTYPE OF (edge_curve);
 #   SELF\edge.edge_start : schematic_node_or_port ; # :edgeStart -> :SchematicNodeOrPort
@@ -10062,13 +10167,11 @@
 #   schematic_connection_group ) ;
 # END_TYPE ;
 # The elements :SchematicNode :SchematicPort :SchematicPortRepresentation become indirectly members of a SchematicConnectionGroup when referenced by a SchematicConnection
+# A SchematicConnectionGroup is a type of ConnectedEdgeSet that represent the set of SchematicConnections within a single SchematicDrawingArea.
 :SchematicConnectionGroup
 	a owl:Class , ssmeta:MainClass ;
-	rdfs:subClassOf :CompoundRepresentationItem ;
-.
-:SchematicConnectionGroupElement
-	a owl:Class , ssmeta:SelectClass ;
-	owl:unionOf  ( :SchematicConnection :SchematicConnectionGroup ) ;
+	rdfs:subClassOf :ConnectedEdgeSet ;
+	# add SHACL constraint in that the range of rep:cesEdges are of type :SchematicConnection
 .
 # ENTITY symbol_representation_map
 #   SUBTYPE OF (representation_map);
@@ -10775,14 +10878,20 @@
 #    descriptive_measure,
 #    pre_defined_size);
 # END_TYPE;
-:SizeSelect
+# - split into 2 selectc one for nodes and one for literal values
+:SizeSelectNode
 	ssmeta:stepImSelectMap "size_select" ;
 	a owl:Class , ssmeta:SelectClass ;
 	owl:unionOf ( 
-		xsd:double
-		lci:PhysicalQuantity
-		xsd:string
-		:PreDefinedSize
+		lci:PhysicalQuantity  # measure_with_unit
+		:PreDefinedSize       # pre_defined_size
+	) .
+:SizeSelectLiteral
+	ssmeta:stepImSelectMap "size_select" ;
+	a owl:Class , ssmeta:SelectClass ;
+	owl:unionOf ( 
+		xsd:double  # positive_length_measure
+		xsd:string  # descriptive_measure
 	) .
 
 # TYPE squared_or_rounded = ENUMERATION OF
@@ -11051,6 +11160,7 @@
 :approximationTolerance_tolerance
 	ssmeta:stepImAttributeMap "curve_style.curve_font" ; 
 	a owl:ObjectProperty , owl:FunctionalProperty ;
+	rdfs:subPropertyOf :interRepItemUsage ;
 	rdfs:domain :ApproximationTolerance ; 
 	rdfs:range :ToleranceSelect . 
 
@@ -11076,16 +11186,19 @@
 :approximationToleranceDeviation_tessellation_type
 	ssmeta:stepImAttributeMap "approximation_tolerance_deviation.tessellation_type" ; 
 	a owl:ObjectProperty , owl:FunctionalProperty ;
+	rdfs:subPropertyOf :interRepItemUsage ;
 	rdfs:domain :ApproximationTolerance ; 
 	rdfs:range :ApproximationToleranceDeviation . 
 :approximationToleranceDeviation_tolerances
 	ssmeta:stepImAttributeMap "approximation_tolerance_deviation.tolerances" ; 
 	a owl:ObjectProperty , owl:FunctionalProperty ;
+	rdfs:subPropertyOf :interRepItemUsage ;
 	rdfs:domain :ApproximationTolerance ; 
 	rdfs:range :ApproximationToleranceDeviation . 
 :approximationToleranceDeviation_definition_space
 	ssmeta:stepImAttributeMap "approximation_tolerance_deviation.definition_space" ; 
 	a owl:ObjectProperty , owl:FunctionalProperty ;
+	rdfs:subPropertyOf :interRepItemUsage ;
 	rdfs:domain :ApproximationTolerance ; 
 	rdfs:range :ApproximationToleranceDeviation . 
 
@@ -11195,7 +11308,7 @@
 #   SUBTYPE OF (founded_item);
 #     name         : label;
 #     curve_font   : OPTIONAL curve_font_or_scaled_curve_font_select; # => curveFont
-#     curve_width  : OPTIONAL size_select; # => :curveWidth
+#     curve_width  : OPTIONAL size_select; # => :curveWidth OR curveWidth_node
 #     curve_colour : OPTIONAL colour; # => :curveColour
 # WHERE
 #   WR1: EXISTS(curve_font) OR EXISTS(curve_width) OR EXISTS(curve_colour);
@@ -11216,16 +11329,24 @@
 :curveFont
 	ssmeta:stepImAttributeMap "curve_style.curve_font" ; 
 	a owl:ObjectProperty , owl:FunctionalProperty ;
+	rdfs:subPropertyOf :interRepItemUsage ;
 	rdfs:domain :CurveStyle ; # :CurveStyleParameter ;
 	rdfs:range :DraughtingPreDefinedCurveFont . # TBD: other cases
+:curveWidth_node
+	ssmeta:stepImAttributeMap "curve_style.curve_width" ; # TBD
+	a owl:ObjectProperty , owl:FunctionalProperty ;
+	rdfs:subPropertyOf :interRepItemUsage ;
+	rdfs:domain :CurveStyle ; # :CurveStyleParameter ;
+	rdfs:range :SizeSelectNode .
 :curveWidth
 	ssmeta:stepImAttributeMap "curve_style.curve_width" ; # TBD
 	a owl:DatatypeProperty , owl:FunctionalProperty ;
 	rdfs:domain :CurveStyle ; # :CurveStyleParameter ;
-	rdfs:range xsd:double .
+	rdfs:range :SizeSelectLiteral .
 :curveColour
 	ssmeta:stepImAttributeMap "curve_style.curve_colour" ; 
 	a owl:ObjectProperty , owl:FunctionalProperty ;
+	rdfs:subPropertyOf :interRepItemUsage ;
 	rdfs:domain :CurveStyle ; # :CurveStyleParameter ;
 	rdfs:range :Colour .
 
@@ -11263,68 +11384,6 @@
 	a owl:Class , ssmeta:AbstractClass ;
 	rdfs:subClassOf :SymbolRepresentation ;
 .
-# ENTITY pre_defined_terminator_symbol
-#   SUBTYPE OF (pre_defined_symbol);
-# WHERE
-#   WR1: SELF.name IN ['blanked arrow', 'blanked box', 'blanked dot', 'blanked triangle', 'dimension origin', 'filled arrow', 'filled box', 'filled dot', 'integral symbol', 'open arrow', 'slash', 'unfilled arrow', 'unfilled triangle', 'filled triangle'];
-# END_ENTITY;
-:PreDefinedTerminatorSymbol
-	ssmeta:stepDmMap "pre_defined_terminator_symbol" ;
-	a owl:Class , lci:ClassOfIndividual, ssmeta:MainClass ;
-.
-:PreDefinedTerminatorSymbol_blanked_arrow
-	rdfs:label "blanked arrow" ;
-	a :PreDefinedTerminatorSymbol ;
-.
-:PreDefinedTerminatorSymbol_blanked_box
-	rdfs:label "blanked box" ;
-	a :PreDefinedTerminatorSymbol ;
-.
-:PreDefinedTerminatorSymbol_blanked_dot
-	rdfs:label "blanked dot" ;
-	a :PreDefinedTerminatorSymbol ;
-.
-:PreDefinedTerminatorSymbol_dimension_origin
-	rdfs:label "dimension origin" ;
-	a :PreDefinedTerminatorSymbol ;
-.
-:PreDefinedTerminatorSymbol_filled_arrow
-	rdfs:label "filled arrow" ;
-	a :PreDefinedTerminatorSymbol ;
-.
-:PreDefinedTerminatorSymbol_filled_box
-	rdfs:label "filled box" ;
-	a :PreDefinedTerminatorSymbol ;
-.
-:PreDefinedTerminatorSymbol_filled_dot
-	rdfs:label "filled dot" ;
-	a :PreDefinedTerminatorSymbol ;
-.
-:PreDefinedTerminatorSymbol_integral_symbol
-	rdfs:label "integral symbol" ;
-	a :PreDefinedTerminatorSymbol ;
-.
-:PreDefinedTerminatorSymbol_open_arrow
-	rdfs:label "open arrow" ;
-	a :PreDefinedTerminatorSymbol ;
-.
-:PreDefinedTerminatorSymbol_slash
-	rdfs:label "slash" ;
-	a :PreDefinedTerminatorSymbol ;
-.
-:PreDefinedTerminatorSymbol_unfilled_arrow
-	rdfs:label "unfilled arrow" ;
-	a :PreDefinedTerminatorSymbol ;
-.
-:PreDefinedTerminatorSymbol_unfilled_triangle
-	rdfs:label "unfilled triangle" ;
-	a :PreDefinedTerminatorSymbol ;
-.
-:PreDefinedTerminatorSymbol_filled_triangle
-	rdfs:label "filled triangle" ;
-	a :PreDefinedTerminatorSymbol ;
-.
-
 # ENTITY curve_style_curve_pattern
 #   SUBTYPE OF (geometric_representation_item);
 #     pattern        : annotation_curve_occurrence;
@@ -11418,6 +11477,7 @@
 	ssmeta:ofType :CurveStyleFontPattern .
 
 # ENTITY curve_style_rendering;
+#   SUBTYPE OF (founded_item);     # ADDED OUTSIDE OF STEO
 #   rendering_method     : shading_curve_method;
 #   rendering_properties : surface_rendering_properties;
 # END_ENTITY;
@@ -11504,9 +11564,31 @@
 # END_ENTITY;
 :DraughtingPreDefinedCurveFont
 	ssmeta:stepImEntityMap "draughting_pre_defined_curve_font" ;
-	a owl:Class , ssmeta:MainClass ;
+	a owl:Class , ssmeta:EnumerationClass ;
 	rdfs:subClassOf :PreDefinedCurveFont ;
-	ssmeta:stepImMapAttributeOrder ( ) .
+	ssmeta:stepImMapAttributeOrder ( ) ;
+	owl:oneOf (
+		:DraughtingPreDefinedCurveFont_continuous
+		:DraughtingPreDefinedCurveFont_chain
+		:DraughtingPreDefinedCurveFont_chain_double_dash
+		:DraughtingPreDefinedCurveFont_dashed
+		:DraughtingPreDefinedCurveFont_dotted
+	) .
+:DraughtingPreDefinedCurveFont_continuous
+	ssmeta:stepImEnumerationMap  "continuous" ;
+	rdf:type :TextureFileType .
+:DraughtingPreDefinedCurveFont_chain
+	ssmeta:stepImEnumerationMap  "chain" ;
+	rdf:type :TextureFileType .
+:DraughtingPreDefinedCurveFont_chain_double_dash
+	ssmeta:stepImEnumerationMap  "chain double dash" ;
+	rdf:type :TextureFileType .
+:DraughtingPreDefinedCurveFont_dashed
+	ssmeta:stepImEnumerationMap  "dashed" ;
+	rdf:type :TextureFileType .
+:DraughtingPreDefinedCurveFont_dotted
+	ssmeta:stepImEnumerationMap  "dotted" ;
+	rdf:type :TextureFileType .
 
 # ENTITY externally_defined_curve_font
 #   SUBTYPE OF (externally_defined_item);
@@ -11736,10 +11818,10 @@
 :Invisibility
 	ssmeta:stepImEntityMap "invisibility" ;
 	a owl:Class , ssmeta:MainClass ;
-	ssmeta:stepImMapAttributeOrder ( ) .
+	ssmeta:stepImMapAttributeOrder ( :invisibility_item ) .
 :invisibility_item
 	ssmeta:stepImAttributeMap "invisibility.invisible_items" ; 
-	a owl:ObjectProperty , owl:FunctionalProperty ;
+	a owl:ObjectProperty ;
 	rdfs:domain :Invisibility ; 
 	rdfs:range :InvisibleItem .
 
@@ -11809,7 +11891,7 @@
 #   SUBTYPE OF (founded_item);
 #     name          : label;
 #     marker        : OPTIONAL marker_select;
-#     marker_size   : OPTIONAL size_select;
+#     marker_size   : OPTIONAL size_select;  # pointStyle_marker_size_node OR pointStyle_marker_size
 #     marker_colour : OPTIONAL colour;
 #   WHERE
 #    WR1 : EXISTS(marker) OR EXISTS(marker_size) OR EXISTS(marker_colour);
@@ -11829,19 +11911,24 @@
 	a owl:ObjectProperty , owl:FunctionalProperty ;
 	rdfs:subPropertyOf :interRepItemUsage ;
 	rdfs:domain  :PointStyle ;
-	rdfs:range :StyledItem . 
-:pointStyle_marker_size
+	rdfs:range :MarkerSelect . 
+:pointStyle_marker_size_node
 	ssmeta:stepImAttributeMap "point_style.marker_size" ;
 	a owl:ObjectProperty , owl:FunctionalProperty ;
 	rdfs:subPropertyOf :interRepItemUsage ;
 	rdfs:domain  :PointStyle ;
-	rdfs:range :StyledItem . 
+	rdfs:range :SizeSelectNode . 
+:pointStyle_marker_size
+	ssmeta:stepImAttributeMap "point_style.marker_size" ;
+	a owl:DatatypeProperty , owl:FunctionalProperty ;
+	rdfs:domain  :PointStyle ;
+	rdfs:range :SizeSelectLiteral . 
 :pointStyle_marker_colour
 	ssmeta:stepImAttributeMap "point_style.marker_colour" ;
 	a owl:ObjectProperty , owl:FunctionalProperty ;
 	rdfs:subPropertyOf :interRepItemUsage ;
 	rdfs:domain  :PointStyle ;
-	rdfs:range :StyledItem . 
+	rdfs:range :Colour . 
 
 # ENTITY pre_defined_character_spacing
 #   SUBTYPE OF (pre_defined_item);
@@ -11938,8 +12025,8 @@
 	ssmeta:stepImAttributeMap "styles" ;
 	a owl:ObjectProperty ;
 	rdfs:subPropertyOf :interRepItemUsage ;
-	rdfs:domain  :PresentationStyleAssignment .
-#	rdfs:range :Surface .
+	rdfs:domain  :PresentationStyleAssignment ;
+	rdfs:range :PresentationStyleSelect .
 
 # ENTITY presentation_style_by_context
 #   SUBTYPE OF (presentation_style_assignment);
@@ -12006,6 +12093,7 @@
 :symbolStyle_style_of_symbol
 	ssmeta:stepImAttributeMap "symbol_style.style_of_symbol" ;
 	a owl:ObjectProperty ;
+	rdfs:subPropertyOf :interRepItemUsage ;
 	rdfs:domain  :SymbolStyle ;
 	rdfs:range  :SymbolStyleSelect .
 
@@ -12176,27 +12264,35 @@
 	rdfs:subClassOf :FoundedItem ;
 	ssmeta:stepImMapAttributeOrder ( 
 		:surfaceStyleParameterLine_style
-		:surfaceStyleParameterLine_count
+		( :surfaceStyleParameterLine_u_count :surfaceStyleParameterLine_v_count )
 	) .
 :surfaceStyleParameterLine_style
 	ssmeta:stepImAttributeMap "surface_style_parameter_line.style_of_parameter_lines" ;
 	a owl:ObjectProperty ;
 	rdfs:subPropertyOf :interRepItemUsage ;
-	rdfs:domain  :SurfaceStyleFillArea ;
+	rdfs:domain  :SurfaceStyleParameterLine ;
 	rdfs:range :CurveOrRender .
-:surfaceStyleParameterLine_count
-	ssmeta:stepImAttributeMap "surface_style_parameter_line.direction_counts" ;
+:surfaceStyleParameterLine_u_count
+	ssmeta:stepImAttributeMap "surface_style_parameter_line.direction_counts.u_direction_count" ;
 	a owl:DatatypeProperty ;
 	rdfs:subPropertyOf :interRepItemUsage ;
-	rdfs:domain  :SurfaceStyleFillArea ;
+	rdfs:domain  :SurfaceStyleParameterLine ;
+	rdfs:range xsd:int .
+:surfaceStyleParameterLine_v_count
+	ssmeta:stepImAttributeMap "surface_style_parameter_line.direction_counts.v_direction_count" ;
+	a owl:DatatypeProperty ;
+	rdfs:subPropertyOf :interRepItemUsage ;
+	rdfs:domain  :SurfaceStyleParameterLine ;
 	rdfs:range xsd:int .
 
 # ENTITY surface_style_reflectance_ambient;
+#   SUBTYPE OF (founded_item);     # ADDED OUTSIDE OF STEO
 #   ambient_reflectance : REAL;
 # END_ENTITY;
 :SurfaceStyleReflectanceAmbient
 	ssmeta:stepImEntityMap "surface_style_reflectance_ambient" ;
 	a owl:Class , ssmeta:MainClass ;
+	rdfs:subClassOf :FoundedItem ;
 	ssmeta:stepImMapAttributeOrder ( :surfaceStyleReflectanceAmbientX ) .
 :surfaceStyleReflectanceAmbientX
 	ssmeta:stepImAttributeMap "surface_style_reflectance_ambient.ambient_reflectance" ;
@@ -12256,13 +12352,14 @@
 	rdfs:range :Colour .
 
 # ENTITY surface_style_rendering;
+#   SUBTYPE OF (founded_item);     # ADDED OUTSIDE OF STEO
 #   rendering_method : shading_surface_method;
 #   surface_colour   : colour;
 # END_ENTITY;
 :SurfaceStyleRendering
 	ssmeta:stepImEntityMap "surface_style_rendering" ;
 	a owl:Class , ssmeta:MainClass ;
-#	rdfs:subClassOf :X ;
+	rdfs:subClassOf :FoundedItem ;
 	ssmeta:stepImMapAttributeOrder ( 
 		:surfaceStyleRendering_rendering_method
 		:surfaceStyleRendering_surface_colour
@@ -12333,6 +12430,7 @@
 	rdfs:range :CurveOrRender .
 
 # ENTITY surface_style_transparent;
+#   SUBTYPE OF (founded_item);     # ADDED OUTSIDE OF STEO
 #     transparency : REAL;
 #   WHERE
 #     WR1: {0.0 <= transparency <= 1.0};
@@ -12340,6 +12438,7 @@
 :SurfaceStyleTransparent
 	ssmeta:stepImEntityMap "surface_style_transparent" ;
 	a owl:Class , ssmeta:MainClass ;
+	rdfs:subClassOf :FoundedItem ;
 	ssmeta:stepImMapAttributeOrder ( ) .
 :surfaceStyleTransparentX
 	ssmeta:stepImAttributeMap "surface_style_transparent.transparency" ;
@@ -12361,11 +12460,13 @@
 :surfaceStyleUsage_side
 	ssmeta:stepImAttributeMap "surface_style_usage.side" ;
 	a owl:ObjectProperty , owl:FunctionalProperty ;
+	rdfs:subPropertyOf :interRepItemUsage ;
 	rdfs:domain  :SurfaceStyleUsage ;
 	rdfs:range :SurfaceSide .
 :surfaceStyleUsage_style
 	ssmeta:stepImAttributeMap "surface_style_usage.style" ;
 	a owl:ObjectProperty , owl:FunctionalProperty ;
+	rdfs:subPropertyOf :interRepItemUsage ;
 	rdfs:domain  :SurfaceStyleUsage ;
 	rdfs:range :SurfaceSideStyleSelect .
 
@@ -12408,10 +12509,11 @@
 	ssmeta:stepImEntityMap "text_style" ;
 	a owl:Class , ssmeta:MainClass ;
 	rdfs:subClassOf :FoundedItem ;
-	ssmeta:stepImMapAttributeOrder ( :textStyle_character_appearance ) .
+	ssmeta:stepImMapAttributeOrder ( rdfs:label :textStyle_character_appearance ) .
 :textStyle_character_appearance
 	ssmeta:stepImAttributeMap "text_style.character_appearance" ;
 	a owl:ObjectProperty , owl:FunctionalProperty ;
+	rdfs:subPropertyOf :interRepItemUsage ;
 	rdfs:domain  :TextStyle ;
 	rdfs:range :CharacterStyleSelect .
 
@@ -12548,16 +12650,19 @@
 :singleTextureStyleTessellationSpecification_texture_coordinates
 	ssmeta:stepImAttributeMap "single_texture_style_tessellation_specification.texture_coordinates" ;
 	a owl:ObjectProperty ;
+	rdfs:subPropertyOf :interRepItemUsage ;
 	rdfs:domain :SingleTextureStyleTessellationSpecification ;
 	rdfs:range : .
 :singleTextureStyleTessellationSpecification_texture_format
 	ssmeta:stepImAttributeMap "single_texture_style_tessellation_specification.texture_format" ;
 	a owl:ObjectProperty ;
+	rdfs:subPropertyOf :interRepItemUsage ;
 	rdfs:domain :SingleTextureStyleTessellationSpecification ;
 	rdfs:range : .
 :singleTextureStyleTessellationSpecification_repeating_pattern
 	ssmeta:stepImAttributeMap "single_texture_style_tessellation_specification.repeating_pattern" ;
 	a owl:DatatypeProperty ;
+	rdfs:subPropertyOf :interRepItemUsage ;
 	rdfs:domain :SingleTextureStyleTessellationSpecification ;
 	rdfs:range xsd:boolean .
 
@@ -13269,12 +13374,12 @@
 	ssmeta:stepImEntityMap "annotation_plane" ;
 	a owl:Class , ssmeta:MainClass ;
 	rdfs:subClassOf :AnnotationOccurrence , :GeometricRepresentationItem ;
-	ssmeta:stepImMapAttributeOrder ( ) .
+	ssmeta:stepImMapAttributeOrder ( :annotationPlane_element ) .
 :annotationPlane_element
 	ssmeta:stepImAttributeMap "annotation_plane.elements" ;
 	a	owl:ObjectProperty ;
 	rdfs:domain  :AnnotationPlane ;
-	rdfs:range :PlaneOrPlanarBox .
+	rdfs:range :AnnotationPlaneElement .
 
 # ENTITY annotation_to_annotation_leader_line
 #  SUBTYPE OF (annotation_placeholder_leader_line);
@@ -13434,6 +13539,14 @@
 	a owl:Class , ssmeta:MainClass ;
 	rdfs:subClassOf :AnnotationCurveOccurrence ;
 	ssmeta:stepImMapAttributeOrder ( ) .
+
+# TYPE draughting_model_item_select = SELECT
+#   (axis2_placement,
+#    camera_model,
+#    draughting_callout,
+#    mapped_item,
+#    styled_item);
+# END_TYPE;
 
 #   ENTITY draughting_model
 #     SUBTYPE OF (representation);
@@ -14092,7 +14205,7 @@
 # END_ENTITY;  
 :mechanicalDesignAndDraughtingRelationship
 	ssmeta:stepImEntityMap "mechanical_design_and_draughting_relationship" ;
-	a owl:ObjectProperty , owl:FunctionalProperty ;
+	a owl:ObjectProperty ;
 	rdfs:subPropertyOf :definitionalRepresentationRelationshipWithSameContext ;
 	ssmeta:stepImMapAttributeOrder ( rdfs:domain rdfs:range ) .
 
@@ -14478,8 +14591,164 @@
 
 
 # -------------------------------
+# ISO TC184/SC4/WG12 N7673 - ISO/TS 10303-1003 Curve appearance
+# -------------------------------
+
+#  TYPE terminator = SELECT
+#    (externally_defined_terminator_symbol, 
+#     pre_defined_terminator_symbol, 
+#     user_defined_terminator_symbol);
+#  END_TYPE; 
+
+#  ENTITY externally_defined_marker
+#    SUBTYPE OF (externally_defined_symbol, pre_defined_marker);
+#  END_ENTITY;
+:ExternallyDefinedMarker
+	ssmeta:stepImEntityMap "externally_defined_marker" ;
+	a owl:Class , ssmeta:MainClass ;
+	rdfs:subClassOf :ExternallyDefinedSymbol , :PreDefinedMarker ;
+	ssmeta:stepImMapSupertypeOrder ( :ExternallyDefinedSymbol :PreDefinedMarker ) ;
+	ssmeta:stepImMapAttributeOrder (  ) ;
+.
+#  ENTITY externally_defined_terminator_symbol
+#    SUBTYPE OF (externally_defined_symbol);
+#  END_ENTITY;
+:ExternallyDefinedTerminatorSymbol
+	ssmeta:stepImEntityMap "externally_defined_terminator_symbol" ;
+	a owl:Class , ssmeta:MainClass ;
+	rdfs:subClassOf :ExternallyDefinedSymbol ;
+	ssmeta:stepImMapAttributeOrder (  ) ;
+.
+#  ENTITY pre_defined_point_marker_symbol
+#    SUBTYPE OF (pre_defined_marker, pre_defined_symbol);
+#    WHERE
+#      WR1: SELF.name IN ['asterisk','circle','dot','plus','square','triangle','x'];
+#  END_ENTITY;
+:PreDefinedPointMarkerSymbol
+	ssmeta:stepImEntityMap "pre_defined_point_marker_symbol" ;
+	a owl:Class , ssmeta:MainClass ;
+	rdfs:subClassOf :PreDefinedMarker , :PreDefinedSymbol ;
+	ssmeta:stepImMapSupertypeOrder ( :PreDefinedMarker :PreDefinedSymbol ) ;
+	ssmeta:stepImMapAttributeOrder (  ) ;
+.
+# ENTITY pre_defined_terminator_symbol
+#   SUBTYPE OF (pre_defined_symbol);
+# WHERE
+#   WR1: SELF.name IN ['blanked arrow', 'blanked box', 'blanked dot', 'blanked triangle', 'dimension origin', 'filled arrow', 'filled box', 'filled dot', 'integral symbol', 'open arrow', 'slash', 'unfilled arrow', 'unfilled triangle', 'filled triangle'];
+# END_ENTITY;
+:PreDefinedTerminatorSymbol
+	ssmeta:stepDmMap "pre_defined_terminator_symbol" ;
+	a owl:Class , lci:ClassOfIndividual, ssmeta:MainClass ;
+.
+:PreDefinedTerminatorSymbol_blanked_arrow
+	rdfs:label "blanked arrow" ;
+	a :PreDefinedTerminatorSymbol ;
+.
+:PreDefinedTerminatorSymbol_blanked_box
+	rdfs:label "blanked box" ;
+	a :PreDefinedTerminatorSymbol ;
+.
+:PreDefinedTerminatorSymbol_blanked_dot
+	rdfs:label "blanked dot" ;
+	a :PreDefinedTerminatorSymbol ;
+.
+:PreDefinedTerminatorSymbol_dimension_origin
+	rdfs:label "dimension origin" ;
+	a :PreDefinedTerminatorSymbol ;
+.
+:PreDefinedTerminatorSymbol_filled_arrow
+	rdfs:label "filled arrow" ;
+	a :PreDefinedTerminatorSymbol ;
+.
+:PreDefinedTerminatorSymbol_filled_box
+	rdfs:label "filled box" ;
+	a :PreDefinedTerminatorSymbol ;
+.
+:PreDefinedTerminatorSymbol_filled_dot
+	rdfs:label "filled dot" ;
+	a :PreDefinedTerminatorSymbol ;
+.
+:PreDefinedTerminatorSymbol_integral_symbol
+	rdfs:label "integral symbol" ;
+	a :PreDefinedTerminatorSymbol ;
+.
+:PreDefinedTerminatorSymbol_open_arrow
+	rdfs:label "open arrow" ;
+	a :PreDefinedTerminatorSymbol ;
+.
+:PreDefinedTerminatorSymbol_slash
+	rdfs:label "slash" ;
+	a :PreDefinedTerminatorSymbol ;
+.
+:PreDefinedTerminatorSymbol_unfilled_arrow
+	rdfs:label "unfilled arrow" ;
+	a :PreDefinedTerminatorSymbol ;
+.
+:PreDefinedTerminatorSymbol_unfilled_triangle
+	rdfs:label "unfilled triangle" ;
+	a :PreDefinedTerminatorSymbol ;
+.
+:PreDefinedTerminatorSymbol_filled_triangle
+	rdfs:label "filled triangle" ;
+	a :PreDefinedTerminatorSymbol ;
+.
+
+#  ENTITY user_defined_marker
+#    SUBTYPE OF (mapped_item, pre_defined_marker);
+#  END_ENTITY;
+:UserDefinedMarker
+	ssmeta:stepImEntityMap "user_defined_marker" ;
+	a owl:Class , ssmeta:MainClass ;
+	rdfs:subClassOf :MappedItem, :PreDefinedMarker ;
+	ssmeta:stepImMapSupertypeOrder ( :MappedItem :PreDefinedMarker ) ;
+	ssmeta:stepImMapAttributeOrder (  ) ;
+.
+#  ENTITY user_defined_terminator_symbol
+#    SUBTYPE OF (mapped_item, pre_defined_symbol);
+#  END_ENTITY;
+:UserDefinedTerminatorSymbol
+	ssmeta:stepImEntityMap "user_defined_terminator_symbol" ;
+	a owl:Class , ssmeta:MainClass ;
+	rdfs:subClassOf :MappedItem , :PreDefinedSymbol ;
+	ssmeta:stepImMapSupertypeOrder ( :MappedItem :PreDefinedSymbol ) ;
+	ssmeta:stepImMapAttributeOrder (  ) ;
+.
+#  ENTITY vector_style
+#    SUBTYPE OF (curve_style, pre_defined_terminator_symbol);
+#  END_ENTITY;
+:VectorStyle
+	ssmeta:stepImEntityMap "vector_style" ;
+	a owl:Class , ssmeta:MainClass ;
+	rdfs:subClassOf :CurveStyle , :PreDefinedTerminatorSymbol ;
+	ssmeta:stepImMapSupertypeOrder ( :CurveStyle :PreDefinedTerminatorSymbol ) ;
+	ssmeta:stepImMapAttributeOrder (  ) ;
+.
 
 # -------------------------------
+# ISO/TS 10303-1773 Basic data representation
+# -------------------------------
+
+#  ENTITY boolean_representation_item
+#    SUBTYPE OF (representation_item, boolean_literal); # boolean_literal treaded as property, not supertype
+#  END_ENTITY;
+:BooleanRepresentationItem
+	ssmeta:stepImEntityMap "boolean_representation_item" ;
+	a owl:Class , ssmeta:MainClass ;
+	rdfs:subClassOf :RepresentationItem  ;
+	ssmeta:stepImMapAttributeOrder ( :booleanValue   ) ;
+.
+:booleanValue  
+	ssmeta:stepImAttributeMap "boolean_representation_item.boolean_literal" ;
+	a owl:DatatypeProperty , owl:FunctionalProperty ;
+	rdfs:range xsd:boolean ;
+.
+#  ENTITY date_representation_item
+#    SUBTYPE OF (representation_item, date); # date treaded as property, not supertype
+#  END_ENTITY;
+
+#  ENTITY date_time_representation_item
+#    SUBTYPE OF (representation_item, date_and_time); # date_and_time treaded as property, not supertype
+#  END_ENTITY;
 
 # supertypes see iso13584_generic_expressions_schema  ISO 13584-20
 # #99=INTEGER_REPRESENTATION_ITEM('example',16.);
@@ -14495,4 +14764,116 @@
 	ssmeta:stepImEntityMap "integer_representation_item.value" ;
 	a owl:DatatypeProperty ;
 	rdfs:domain :IntegerRepresentationItem ;
-	rdfs:range xsd:double .
+	rdfs:range xsd:int .
+
+#  ENTITY logical_representation_item
+#    SUBTYPE OF (representation_item, logical_literal); # logical_literal treaded as property, not supertype
+#  END_ENTITY;
+ 
+#  ENTITY rational_representation_item
+#    SUBTYPE OF (representation_item, slash_expression); # slash_expression treaded as property, not supertype
+#    WHERE 
+#      WR1: SIZEOF( QUERY( operand <* SELF\binary_generic_expression.operands | 
+#        NOT('ISO13584_EXPRESSIONS_SCHEMA.INT_LITERAL' IN TYPEOF(operand)))) = 0;
+#  END_ENTITY;
+
+#  ENTITY real_representation_item
+#    SUBTYPE OF (representation_item, real_literal); # real_literal treaded as property, not supertype
+#  END_ENTITY;
+:RealRepresentationItem
+	ssmeta:stepImEntityMap "real_representation_item" ;
+	a owl:Class , ssmeta:MainClass ;
+	rdfs:subClassOf :RepresentationItem  ;
+	ssmeta:stepImMapAttributeOrder ( :doubleValue   ) ;
+.
+:doubleValue  
+	ssmeta:stepImAttributeMap "real_representation_item.real_literal" ;
+	a owl:DatatypeProperty , owl:FunctionalProperty ;
+	rdfs:range xsd:double ;
+.
+
+# -------------------------------
+# ISO/TS 10303-1131 Construction geometry 
+# SCHEMA Construction_geometry_mim
+# -------------------------------
+
+#  TYPE constructive_geometry_representation_or_shape_representation = SELECT
+#    (constructive_geometry_representation,
+#    shape_representation);
+#  END_TYPE;
+
+#  ENTITY constructive_geometry_representation
+#    SUBTYPE OF (representation);
+#    WHERE
+#      WR1: ('GEOMETRY_SCHEMA.GEOMETRIC_REPRESENTATION_CONTEXT' IN TYPEOF(SELF\representation.context_of_items)) AND 
+#           ({2 <= SELF\representation.context_of_items\geometric_representation_context.coordinate_space_dimension <= 3});
+#      WR2: SIZEOF( QUERY( cgr_i <* SELF.items | SIZEOF([
+#        'GEOMETRY_SCHEMA.AXIS2_PLACEMENT_2D',
+#        'GEOMETRY_SCHEMA.AXIS2_PLACEMENT_3D',
+#        'GEOMETRY_SCHEMA.B_SPLINE_SURFACE',
+#        'GEOMETRY_SCHEMA.BOUNDED_SURFACE',
+#        'GEOMETRY_SCHEMA.CARTESIAN_POINT',
+#        'GEOMETRY_SCHEMA.CIRCLE',
+#        'GEOMETRY_SCHEMA.CONIC',
+#        'GEOMETRY_SCHEMA.CONICAL_SURFACE',
+#        'GEOMETRY_SCHEMA.CURVE',
+#        'GEOMETRY_SCHEMA.CURVE_BOUNDED_SURFACE',
+#        'GEOMETRY_SCHEMA.CURVE_REPLICA',
+#        'GEOMETRY_SCHEMA.CYLINDRICAL_SURFACE',
+#        'GEOMETRY_SCHEMA.DEGENERATE_PCURVE',
+#        'GEOMETRY_SCHEMA.ELEMENTARY_SURFACE',
+#        'GEOMETRY_SCHEMA.ELLIPSE',
+#        'GEOMETRY_SCHEMA.HYPERBOLA',
+#        'GEOMETRY_SCHEMA.LINE',
+#        'GEOMETRY_SCHEMA.OFFSET_CURVE_2D',
+#        'GEOMETRY_SCHEMA.OFFSET_CURVE_3D',
+#        'GEOMETRY_SCHEMA.OFFSET_SURFACE',
+#        'GEOMETRY_SCHEMA.PARABOLA',
+#        'GEOMETRY_SCHEMA.PCURVE',
+#        'GEOMETRY_SCHEMA.PLACEMENT',
+#        'GEOMETRY_SCHEMA.PLANE',
+#        'GEOMETRY_SCHEMA.POINT',
+#        'GEOMETRY_SCHEMA.POINT_ON_CURVE',
+#        'GEOMETRY_SCHEMA.POINT_ON_SURFACE',
+#        'GEOMETRY_SCHEMA.POINT_REPLICA',
+#        'GEOMETRY_SCHEMA.RECTANGULAR_COMPOSITE_SURFACE',
+#        'GEOMETRY_SCHEMA.RECTANGULAR_TRIMMED_SURFACE',
+#        'GEOMETRY_SCHEMA.SPHERICAL_SURFACE',
+#        'GEOMETRY_SCHEMA.SURFACE',
+#        'GEOMETRY_SCHEMA.SURFACE_CURVE',
+#        'GEOMETRY_SCHEMA.SURFACE_OF_LINEAR_EXTRUSION',
+#        'GEOMETRY_SCHEMA.SURFACE_OF_REVOLUTION',
+#        'GEOMETRY_SCHEMA.SURFACE_REPLICA',
+#        'GEOMETRY_SCHEMA.SWEPT_SURFACE',
+#        'GEOMETRY_SCHEMA.TOROIDAL_SURFACE',
+#        'TOPOLOGY_SCHEMA.EDGE_CURVE',
+#        'TOPOLOGY_SCHEMA.FACE_SURFACE',
+#        'TOPOLOGY_SCHEMA.VERTEX_POINT',
+#	'TOPOLOGY_SCHEMA.CONNECTED_FACE_SET',
+#	'TOPOLOGY_SCHEMA.CONNECTED_EDGE_SET'
+#        ] * TYPEOF(cgr_i)) <> 1 )) = 0;
+#      WR3: SIZEOF( USEDIN( SELF, 'REPRESENTATION_SCHEMA.' + 'REPRESENTATION_RELATIONSHIP.REP_2') ) > 0;
+#  --IP1
+#  END_ENTITY;
+:ConstructiveGeometryRepresentation
+	ssmeta:stepImEntityMap "constructive_geometry_representation" ;
+	ssmeta:stepDmMap "ExternalGeometricModel" ;
+	a owl:Class , ssmeta:MainClass ;
+	rdfs:subClassOf :Representation ;
+	ssmeta:stepImMapAttributeOrder (  ) ;
+.
+#  ENTITY constructive_geometry_representation_relationship
+#    SUBTYPE OF (representation_relationship);
+#      SELF\representation_relationship.rep_1 : constructive_geometry_representation_or_shape_representation;    
+#      SELF\representation_relationship.rep_2 : constructive_geometry_representation;    
+#    WHERE
+#      WR1: (SELF.rep_1.context_of_items :=: SELF.rep_2.context_of_items) AND 
+#      ('GEOMETRY_SCHEMA.GEOMETRIC_REPRESENTATION_CONTEXT' IN TYPEOF(SELF.rep_1.context_of_items));
+#      WR2: NOT('REPRESENTATION_SCHEMA.' + 'REPRESENTATION_RELATIONSHIP_WITH_TRANSFORMATION' IN TYPEOF(SELF));
+#  END_ENTITY;
+:constructiveGeometryRepresentationRelationship
+	ssmeta:stepImEntityMap "constructive_geometry_representation_relationship" ;
+	a owl:ObjectProperty ;
+	rdfs:subPropertyOf :representationRelationship ;
+	ssmeta:stepImMapAttributeOrder (  ) ;
+.
